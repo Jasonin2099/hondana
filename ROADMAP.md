@@ -108,7 +108,7 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
-## Batch 5 (approved 2026-11-29)
+## Batch 5 (approved and done 2026-11-29, not released)
 
 Drafted 2026-11-29 after 0.4.0 and approved as written the same day; items are
 done in the order below, the name fix first. A release still needs its own OK. The theme is getting the book
@@ -147,7 +147,7 @@ against real openBD / NDL Search responses (9784101010014 on both,
 - [x] **Month precision.** NDL `dcterms:issued` is often `2003.6`, openBD
       `pubdate` `200306`. Keep `year` as it is and add `issued` (`2003-06`)
       for CSL `date-parts`, BibTeX `month` and RIS `DA`.
-- [ ] **Library identifiers we already receive.** NDL responses include
+- [x] **Library identifiers we already receive.** NDL responses include
       JP番号 (`dcndl:JPNO`), `NDLBibID` and NCID (`NIIBibID`); CiNii gives NCID.
       Keep them in `to_dict()` / `--json` and the table output; exports only
       where a standard field exists (none for JP番号, so not forced in).

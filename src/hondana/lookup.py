@@ -128,6 +128,13 @@ class Book:
     #: source gives one (openBD ``pubdate`` ``200306``, NDL ``2003.6``).
     #: ``year`` is unchanged.
     issued: str = ""
+    #: Library identifiers the sources already send: JP番号 (JPNO, the
+    #: national bibliography number), NDL's bibliographic ID and NCID
+    #: (CiNii Books / NACSIS-CAT). Not exported to BibTeX / RIS / CSL — none
+    #: of them has a standard field there.
+    jpno: str = ""
+    ndl_bibid: str = ""
+    ncid: str = ""
 
     def __bool__(self) -> bool:
         return bool(self.title)
@@ -153,7 +160,8 @@ class Book:
         for k in ("licence", "attribution"):
             if not d[k]:
                 del d[k]
-        for k in ("title_reading", "author_reading", "series", "volume", "edition", "issued"):
+        for k in ("title_reading", "author_reading", "series", "volume", "edition", "issued",
+                  "jpno", "ndl_bibid", "ncid"):
             if not d[k]:
                 del d[k]
         if self.contributors:
@@ -355,7 +363,7 @@ def _ndl(isbn: str, fetch: Fetch) -> Optional[Book]:
         contributors=_ndl_contributors(it), title_reading=g("dcndl:titleTranscription"),
         author_reading=_ndl_author_reading(it),
         series=g("dcndl:seriesTitle"), volume=g("dcndl:volume"), edition=g("dcndl:edition"),
-        issued=issued_month(g("dcterms:issued")),
+        issued=issued_month(g("dcterms:issued")), **_ndl_ids(it),
     )
 
 
@@ -374,6 +382,19 @@ def _ndl_creators(item: str) -> str:
         if name:
             out.append(name)
     return "; ".join(out)
+
+
+_NDL_ID_TYPES = {"JPNO": "jpno", "NDLBibID": "ndl_bibid", "NIIBibID": "ncid"}
+
+
+def _ndl_ids(item: str) -> "dict[str, str]":
+    """JP番号 / NDLBibID / NCID from an NDL item's typed ``dc:identifier``s."""
+    out: "dict[str, str]" = {}
+    for kind, value in re.findall(r'<dc:identifier[^>]*xsi:type="dcndl:(\w+)"[^>]*>([^<]+)</dc:identifier>', item):
+        key = _NDL_ID_TYPES.get(kind)
+        if key and key not in out:
+            out[key] = html.unescape(value).strip()
+    return out
 
 
 def _ndl_author_reading(item: str) -> str:
@@ -463,7 +484,13 @@ def _cinii(isbn: str, fetch: Fetch) -> Optional[Book]:
     return Book(
         isbn, title, _first(it.get("dc:creator")), _first(it.get("dc:publisher")), year, "", "CiNii Books",
         issued=issued_month(_first(it.get("dc:date"))),
+        ncid=_cinii_ncid(it),
     )
+
+
+def _cinii_ncid(item: "dict[str, Any]") -> str:
+    m = re.search(r"/ncid/([A-Z]{2}\d{7}[\dX])", _first(item.get("@id")) or _first(item.get("link")))
+    return m.group(1) if m else ""
 
 
 SOURCES: "dict[str, Source]" = {"openbd": _openbd, "ndl": _ndl, "google": _google, "openlibrary": _openlibrary, "cinii": _cinii}
@@ -484,7 +511,7 @@ def _recording(fetch: Fetch, sink: "list[str]") -> Fetch:
 
 
 _MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc", "contributors", "title_reading", "author_reading",
-                 "series", "volume", "edition", "issued")
+                 "series", "volume", "edition", "issued", "jpno", "ndl_bibid", "ncid")
 
 
 def _merge_books(books: "list[Book]") -> Book:
@@ -654,6 +681,7 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
         volume=_xml_tag(item, "dcndl:volume"),
         edition=_xml_tag(item, "dcndl:edition"),
         issued=issued_month(issued),
+        **_ndl_ids(item),
     )
 
 
