@@ -1,7 +1,7 @@
 """Export a ``Book`` to BibTeX, RIS or CSL-JSON.
 
 These three formats are small, stable text mappings of a handful of fields
-(title, author, publisher, year, ISBN). Existing converters — bibtexparser,
+(title, people, publisher, year, series, ISBN). Existing converters — bibtexparser,
 pybtex, rispy, citeproc-py, betterbib, commonmeta-py — either parse rather
 than generate, pull in lxml or a full CSL processor, or want a newer Python
 than hondana supports. Since hondana is dependency-free and ``Book`` is a
@@ -130,6 +130,9 @@ def to_bibtex(book: Book) -> str:
             fields.append(_bibtex_field(key, " and ".join(str(n) for n in who[role])))
             if key == "editora":
                 fields.append(_bibtex_field("editoratype", "collaborator"))
+    for key, value in (("series", book.series), ("volume", book.volume), ("edition", book.edition)):
+        if value:
+            fields.append(_bibtex_field(key, value))
     if book.publisher:
         fields.append(_bibtex_field("publisher", book.publisher))
     year = _year(book)
@@ -156,6 +159,9 @@ def to_ris(book: Book) -> str:
     for role, tag in _RIS_ROLES:
         for n in who.get(role, []):
             lines.append(f"{tag}  - {n}")
+    for tag, value in (("T2", book.series), ("VL", book.volume), ("ET", book.edition)):
+        if value:
+            lines.append(f"{tag}  - {value}")
     if book.publisher:
         lines.append(f"PB  - {book.publisher}")
     year = _year(book)
@@ -183,6 +189,9 @@ def to_csl(book: Book) -> Dict[str, Any]:
     for role, key in _CSL_ROLES:
         if who.get(role):
             item[key] = [_csl_name(n) for n in who[role]]
+    for key, value in (("collection-title", book.series), ("volume", book.volume), ("edition", book.edition)):
+        if value:
+            item[key] = value
     if book.publisher:
         item["publisher"] = book.publisher
     year = _year(book)

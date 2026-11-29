@@ -22,6 +22,12 @@
   small kana and `ー` only break ties; written text is the fallback, kana
   first, then Latin, then kanji without a reading. A partial NDL author
   reading (only some people read) is not used for the author key.
+- **Series, volume, edition.** `Book.series` / `volume` / `edition` from
+  openBD (`summary.series` / `volume`, ONIX `EditionStatement`) and NDL
+  (`dcndl:seriesTitle` / `volume` / `edition`). Exported as BibTeX
+  `series` / `volume` / `edition`, RIS `T2` / `VL` / `ET`, CSL
+  `collection-title` / `volume` / `edition`, and read back by `loads()`.
+  Bunko and shinsho citations usually need the series.
 
 ### Fixed
 

@@ -138,7 +138,7 @@ against real openBD / NDL Search responses (9784101010014 on both,
       add a `sort_key()` for 五十音順 lists that uses them with `fold()`.
       No reading generation: pykakasi / cutlet / SudachiPy already do that,
       need dictionaries and guess personal names badly.
-- [ ] **Series, volume, edition.** openBD `summary.series` / `volume`, NDL
+- [x] **Series, volume, edition.** openBD `summary.series` / `volume`, NDL
       `dcndl:seriesTitle` / `dcndl:volume` / `dcndl:edition` → `Book` fields;
       exported as BibTeX `series` / `volume` / `edition`, CSL
       `collection-title` / `volume` / `edition`, RIS `T2` / `VL` / `ET`, and
