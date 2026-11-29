@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Authority-form names in exports.** openBD and NDL send names like
+  `夏目,漱石,1867-1916` or several people in one string
+  (`Rowling,J.K,1965- 松岡,佑子`). BibTeX got `author = {夏目,漱石,1867-1916}`
+  (read as family `夏目,漱石` / given `1867-1916`) and the two people above
+  as one. Life dates are now dropped, packed strings split into people, and
+  `family, given` kept apart for BibTeX, RIS and CSL (`family` / `given`,
+  also for CJK names). New `parse_names()` / `Name` (`hondana.names`).
+- Role words that also end given names (作 in 耕作, 文, 絵, 画) are only
+  removed after a space, `∥`, `／` or in brackets, so `山田耕作` stays whole.
+- NDL lookups and searches keep every `dc:creator`, not only the first, and
+  read the `尾田/栄一郎` form as one person.
+
 ## 0.4.0 — 2026-11-28
 
 Batch 4: richer classification labels, reading our own exports back in,

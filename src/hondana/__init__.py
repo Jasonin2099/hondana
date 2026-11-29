@@ -2,6 +2,7 @@
 from .fold import fold, fold_steps, hira_to_kata, kata_to_hira, strip_reading_lines, to_shinjitai, width
 from .isbn import find_isbns, hyphenate, is_valid, registration_group, to_isbn10, to_isbn13
 from .export import dumps, to_bibtex, to_csl, to_ris
+from .names import Name, parse_names
 from .ccode import CCode, decode_ccode
 from .ndc import NdcClass, ndc_class
 from .lookup import Book, cached, lookup, lookup_many, search
@@ -15,6 +16,6 @@ __all__ = [
     "Book", "lookup", "lookup_many", "search", "cached", "CCode", "decode_ccode",
     "NdcClass", "ndc_class",
     "dedupe", "dedupe_key", "DuplicateGroup", "DedupeResult",
-    "to_bibtex", "to_ris", "to_csl", "dumps",
+    "to_bibtex", "to_ris", "to_csl", "dumps", "Name", "parse_names",
     "from_bibtex", "from_ris", "from_csl", "loads",
 ]

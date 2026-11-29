@@ -252,6 +252,13 @@ other = Book(isbn="9780140449136", title="Crime and Punishment",
              author="Dostoyevsky, Fyodor", publisher="Penguin", year="2003")
 csl = dumps([book, other], "csl")
 assert csl.strip().startswith("[")
+
+# Library authority forms (openBD / NDL): life dates dropped, people split,
+# family and given kept apart.
+cat = Book(isbn="9784915512377", title="ハリー・ポッターと賢者の石",
+           author="Rowling,J.K,1965- 松岡,佑子")
+assert "author = {Rowling, J.K and 松岡, 佑子}" in to_bibtex(cat)
+assert to_csl(cat)["author"][1] == {"family": "松岡", "given": "佑子"}
 ```
 
 From the shell: `python -m hondana lookup --format bibtex 9784003101018`

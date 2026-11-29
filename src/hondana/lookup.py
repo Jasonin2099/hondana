@@ -223,7 +223,24 @@ def _ndl(isbn: str, fetch: Fetch) -> Optional[Book]:
     if not title:
         return None
     year = (re.search(r"\d{4}", g("dcterms:issued")) or [""])[0] if g("dcterms:issued") else ""
-    return Book(isbn, title, g("dc:creator"), g("dc:publisher"), year, "", "NDL")
+    return Book(isbn, title, _ndl_creators(it), g("dc:publisher"), year, "", "NDL")
+
+
+def _ndl_creators(item: str) -> str:
+    """Every ``dc:creator`` of an NDL item, joined with ``"; "``.
+
+    Some contributing libraries write the authority form as ``尾田/栄一郎``
+    (family/given); that becomes ``尾田, 栄一郎`` so it is not read as two people.
+    """
+    out = []
+    for m in re.finditer(r"<dc:creator[^>]*>([^<]+)</dc:creator>", item):
+        name = html.unescape(m.group(1)).strip()
+        parts = name.split("/")
+        if len(parts) == 2 and all(p.strip() for p in parts) and "," not in name:
+            name = f"{parts[0].strip()}, {parts[1].strip()}"
+        if name:
+            out.append(name)
+    return "; ".join(out)
 
 
 def _google(isbn: str, fetch: Fetch) -> Optional[Book]:
@@ -462,7 +479,7 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
     return Book(
         _ndl_isbn(item),
         title,
-        _xml_tag(item, "dc:creator"),
+        _ndl_creators(item),
         _xml_tag(item, "dc:publisher"),
         year,
         "",

@@ -116,7 +116,7 @@ data we *already fetch* right in exports, instead of adding sources. Checked
 against real openBD / NDL Search responses (9784101010014 on both,
 9784915512377 on openBD).
 
-- [ ] **Authority-form names (a bug today).** openBD and NDL often give names
+- [x] **Authority-form names (a bug today).** openBD and NDL often give names
       as `夏目,漱石,1867-1916` or several in one string
       (`Rowling,J.K,1965- 松岡,佑子`). `split_authors()` keeps each as one
       name, so BibTeX gets `author = {夏目,漱石,1867-1916}` (BibTeX reads the
