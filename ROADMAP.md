@@ -125,7 +125,7 @@ against real openBD / NDL Search responses (9784101010014 on both,
       `姓, 名` → CSL family / given for CJK and Western names alike.
       nameparser and bibtexparser only know Western / BibTeX name syntax, so
       this would be a small table-free parser of our own.
-- [ ] **Contributor roles.** NDL `dc:creator` carries role words (著, 作, 訳,
+- [x] **Contributor roles.** NDL `dc:creator` carries role words (著, 作, 訳,
       編, 監修, 絵 …), but today a translator is exported as an author. Keep
       `(name, role)` pairs on `Book` and map them: CSL `translator` /
       `editor` / `illustrator`, BibTeX `editor` (and biblatex `translator`),

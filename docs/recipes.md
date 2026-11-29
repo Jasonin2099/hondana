@@ -259,7 +259,21 @@ cat = Book(isbn="9784915512377", title="ハリー・ポッターと賢者の石"
            author="Rowling,J.K,1965- 松岡,佑子")
 assert "author = {Rowling, J.K and 松岡, 佑子}" in to_bibtex(cat)
 assert to_csl(cat)["author"][1] == {"family": "松岡", "given": "佑子"}
+
+# Roles: from Book.contributors (NDL 責任表示, openBD ONIX roles) or from
+# role words in the author string. The translator is not an author.
+tr = Book(isbn="9784873115658", title="リーダブルコード",
+          author="Dustin Boswell/Trevor Foucher 著、角征典 訳")
+assert "translator = {角征典}" in to_bibtex(tr)
+assert to_csl(tr)["translator"] == [{"literal": "角征典"}]
 ```
+
+Roles in each format: BibTeX `editor`, and the biblatex fields `translator`,
+`illustrator` and `editora` + `editoratype = {collaborator}` for 監修; RIS
+`A2` (editor) and `A4` (translator) — RIS has no tag for 監修 or
+illustrators; CSL `editor`, `translator`, `illustrator`,
+`editorial-director` (監修). openBD often sends no roles at all; with
+`lookup(isbn, merge=True)` they come from NDL.
 
 From the shell: `python -m hondana lookup --format bibtex 9784003101018`
 (also `--format ris` and `--format csl`). Japan Search records also write the
