@@ -11,6 +11,7 @@ Python block on this page runs offline as written and is executed by
 - [Search by title or author](#search-by-title-or-author)
 - [From the shell](#from-the-shell)
 - [Export a reference list](#export-a-reference-list)
+- [Sort a reading list in 五十音順](#sort-a-reading-list-in-五十音順)
 - [Read an exported list back in](#read-an-exported-list-back-in)
 
 ## Clean and de-duplicate a book list
@@ -279,6 +280,29 @@ From the shell: `python -m hondana lookup --format bibtex 9784003101018`
 (also `--format ris` and `--format csl`). Japan Search records also write the
 metadata licence and 出典 credit line into the entry (BibTeX `copyright` /
 `note`, RIS `N1`, CSL `license` / `note`); see [japan-search.md](japan-search.md).
+
+## Sort a reading list in 五十音順
+
+NDL and openBD send readings (katakana) for many titles and authors; they are
+kept on `Book.title_reading` / `Book.author_reading` and used by
+`Book.sort_key()`. Nothing is guessed — for kanji with no reading, use a
+reading generator such as pykakasi or SudachiPy yourself.
+
+```python
+from hondana import Book
+
+books = [
+    Book("1", "吾輩は猫である", author="夏目, 漱石",
+         title_reading="ワガハイ ワ ネコ デ アル", author_reading="ナツメ, ソウセキ"),
+    Book("2", "羅生門", author="芥川, 龍之介",
+         title_reading="ラショウモン", author_reading="アクタガワ, リュウノスケ"),
+    Book("3", "坊っちゃん", author="夏目, 漱石",
+         title_reading="ボッチャン", author_reading="ナツメ, ソウセキ"),
+]
+assert [b.title for b in sorted(books, key=Book.sort_key)] == ["坊っちゃん", "羅生門", "吾輩は猫である"]
+by_author = sorted(books, key=lambda b: b.sort_key("author"))
+assert [b.title for b in by_author] == ["羅生門", "坊っちゃん", "吾輩は猫である"]
+```
 
 ## Read an exported list back in
 

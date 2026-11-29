@@ -12,7 +12,7 @@ from ._tables import EXTRA_FOLD, HAN_MAP, ITAIJI, KYU_TO_SHIN, SIMP_TO_SHIN
 
 __all__ = [
     "fold", "kata_to_hira", "hira_to_kata", "to_shinjitai", "width", "strip_reading_lines", "fold_small_kana",
-    "fold_iteration_marks", "fold_steps", "fold_itaiji", "fold_dashes",
+    "fold_iteration_marks", "fold_steps", "fold_itaiji", "fold_dashes", "gojuon_key",
 ]
 
 _HAN_TRANS = str.maketrans(HAN_MAP)
@@ -276,3 +276,48 @@ def strip_reading_lines(value: str) -> str:
     later line that contains kanji or hiragana."""
     lines = value.split("\n")
     return "\n".join(l for i, l in enumerate(lines) if i == 0 or _HAS_KANJI_OR_HIRA.search(l))
+
+
+_VOWEL_OF = {}
+for _v, _row in zip("あいうえお", (
+    "あかさたなはまやらわがざだばぱぁゃゎ",
+    "いきしちにひみりゐぎじぢびぴぃ",
+    "うくすつぬふむゆるぐずづぶぷぅっゅゔ",
+    "えけせてねへめれゑげぜでべぺぇ",
+    "おこそとのほもよろをごぞどぼぽぉょ",
+)):
+    for _c in _row:
+        _VOWEL_OF[_c] = _v
+
+
+def _expand_long_vowels(s: str) -> str:
+    out: list[str] = []
+    for c in s:
+        if c == "ー" and out and out[-1] in _VOWEL_OF:
+            c = _VOWEL_OF[out[-1]]
+        out.append(c)
+    return "".join(out)
+
+
+def gojuon_key(text: str | None) -> "tuple[int, str, str, str]":
+    """Sort key for 五十音順 (Japanese dictionary order) of a *reading*.
+
+    Katakana and hiragana sort together; voiced marks, small kana and the
+    long-vowel mark only break ties, as in Japanese dictionaries (``ー``
+    counts as the vowel before it, so ハーブ sorts as はあふ):
+
+    >>> sorted(["ガム", "かめ", "カード", "きつね"], key=gojuon_key)
+    ['カード', 'ガム', 'かめ', 'きつね']
+
+    Text starting with kana sorts first, then Latin letters and digits, then
+    anything else (kanji with no reading), each group in code-point order.
+    Readings are not generated: pass a source's reading (``Book.title_reading``).
+    """
+    raw = text or ""
+    folded = fold(raw, long_vowel=False, iteration_marks="expand")
+    expanded = _expand_long_vowels(fold_small_kana(folded))
+    base = "".join(c for c in unicodedata.normalize("NFD", expanded) if c not in "\u3099\u309a")
+    base = unicodedata.normalize("NFC", base)
+    first = base[:1]
+    group = 0 if "\u3041" <= first <= "\u309f" else 1 if first.isascii() and first.isalnum() else 2
+    return group, base, folded, raw

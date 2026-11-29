@@ -132,7 +132,7 @@ against real openBD / NDL Search responses (9784101010014 on both,
       RIS secondary-author tags. `author` stays a plain string for
       compatibility. openBD's ONIX `ContributorRole` is often empty, so roles
       come from the role words when present.
-- [ ] **Readings from the source, not guessed.** NDL returns
+- [x] **Readings from the source, not guessed.** NDL returns
       `dcndl:titleTranscription` / `creatorTranscription`, openBD's ONIX
       `collationkey`. Expose them (`Book.title_reading`, `author_reading`) and
       add a `sort_key()` for 五十音順 lists that uses them with `fold()`.

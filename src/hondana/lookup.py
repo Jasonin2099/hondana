@@ -28,7 +28,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from .ccode import CCode, decode_ccode
 from .ndc import NdcClass, ndc_class
 from .isbn import to_isbn13
-from .fold import fold
+from .fold import fold, gojuon_key
 from .names import parse_contributors, parse_names
 
 __all__ = ["Book", "lookup", "lookup_many", "search", "SOURCES", "Fetch", "urllib_fetch", "cached"]
@@ -114,6 +114,11 @@ class Book:
     #: ``supervisor``, ``illustrator``, ``contributor``). ``author`` stays the
     #: source's plain string; the exporters prefer this list when it is set.
     contributors: List[Tuple[str, str]] = field(default_factory=list)
+    #: Title reading in katakana as the source gives it (NDL
+    #: ``dcndl:titleTranscription``, openBD ONIX ``collationkey``). Never guessed.
+    title_reading: str = ""
+    #: Author readings from the source, ``"; "`` between people, life dates dropped.
+    author_reading: str = ""
 
     def __bool__(self) -> bool:
         return bool(self.title)
@@ -139,6 +144,9 @@ class Book:
         for k in ("licence", "attribution"):
             if not d[k]:
                 del d[k]
+        for k in ("title_reading", "author_reading"):
+            if not d[k]:
+                del d[k]
         if self.contributors:
             d["contributors"] = [{"name": n, "role": r} for n, r in self.contributors]
         else:
@@ -150,6 +158,31 @@ class Book:
         if ndc is not None:
             d["ndc_class"] = {"main": ndc.main, "label": ndc.label, "label_en": ndc.label_en}
         return d
+
+    def sort_key(self, by: str = "title") -> Tuple[Any, ...]:
+        """Key for 五十音順 lists: ``sorted(books, key=Book.sort_key)``.
+
+        >>> a = Book("", "吾輩は猫である", title_reading="ワガハイ ワ ネコ デ アル")
+        >>> b = Book("", "坊っちゃん", title_reading="ボッチャン")
+        >>> [x.title for x in sorted([a, b], key=Book.sort_key)]
+        ['坊っちゃん', '吾輩は猫である']
+
+        Uses the source's readings (``title_reading``, ``author_reading``)
+        and falls back to the written title / author, folded with
+        :func:`hondana.fold.gojuon_key` (kanji without a reading sort after
+        kana). ``by="author"`` sorts by author, then title.
+        """
+        title = gojuon_key(self.title_reading or self.title)
+        if by == "title":
+            return title + (self.isbn,)
+        if by == "author":
+            names = parse_names(self.author)
+            readings = [r for r in self.author_reading.split("; ") if r]
+            # NDL sometimes reads only some of the people; then a reading
+            # could belong to someone else, so the written name is used.
+            first = readings[0] if readings and len(readings) == len(names) else (str(names[0]) if names else "")
+            return gojuon_key(first) + title + (self.isbn,)
+        raise ValueError(f"sort_key: by must be 'title' or 'author', not {by!r}")
 
     def to_bibtex(self) -> str:
         from .export import to_bibtex
@@ -217,7 +250,32 @@ def _openbd(isbn: str, fetch: Fetch) -> Optional[Book]:
         isbn, s.get("title", ""), s.get("author", ""), s.get("publisher", ""),
         (s.get("pubdate") or "")[:4], _https(s.get("cover", "")), "openBD",
         ccode=ccode, ndc=ndc, contributors=_openbd_contributors(d),
+        title_reading=_openbd_title_reading(d), author_reading=_openbd_author_reading(d),
     )
+
+
+def _openbd_title_reading(payload: "dict[str, Any]") -> str:
+    td = ((payload.get("onix") or {}).get("DescriptiveDetail") or {}).get("TitleDetail") or {}
+    for el in _as_list(td.get("TitleElement") if isinstance(td, dict) else None):
+        text = (el or {}).get("TitleText") if isinstance(el, dict) else None
+        if isinstance(text, dict) and text.get("collationkey"):
+            return str(text["collationkey"]).strip()
+    return ""
+
+
+def _openbd_author_reading(payload: "dict[str, Any]") -> str:
+    people = ((payload.get("onix") or {}).get("DescriptiveDetail") or {}).get("Contributor")
+    keys = []
+    for c in _as_list(people):
+        pn = c.get("PersonName") if isinstance(c, dict) else None
+        if isinstance(pn, dict) and pn.get("collationkey"):
+            keys.append(str(pn["collationkey"]))
+    return _clean_reading("; ".join(keys))
+
+
+def _clean_reading(text: str) -> str:
+    """Readings in authority form lose their life dates like the names do."""
+    return "; ".join(str(n) for n in parse_names(text))
 
 
 # JPRO-ONIX ContributorRole codes openBD uses (ONIX code list 17).
@@ -260,7 +318,11 @@ def _ndl(isbn: str, fetch: Fetch) -> Optional[Book]:
     if not title:
         return None
     year = (re.search(r"\d{4}", g("dcterms:issued")) or [""])[0] if g("dcterms:issued") else ""
-    return Book(isbn, title, _ndl_creators(it), g("dc:publisher"), year, "", "NDL", contributors=_ndl_contributors(it))
+    return Book(
+        isbn, title, _ndl_creators(it), g("dc:publisher"), year, "", "NDL",
+        contributors=_ndl_contributors(it), title_reading=g("dcndl:titleTranscription"),
+        author_reading=_ndl_author_reading(it),
+    )
 
 
 def _ndl_creators(item: str) -> str:
@@ -278,6 +340,11 @@ def _ndl_creators(item: str) -> str:
         if name:
             out.append(name)
     return "; ".join(out)
+
+
+def _ndl_author_reading(item: str) -> str:
+    found = re.findall(r"<dcndl:creatorTranscription[^>]*>([^<]+)</dcndl:creatorTranscription>", item)
+    return _clean_reading("; ".join(html.unescape(x).strip() for x in found))
 
 
 def _ndl_contributors(item: str) -> "list[tuple[str, str]]":
@@ -376,7 +443,7 @@ def _recording(fetch: Fetch, sink: "list[str]") -> Fetch:
     return f
 
 
-_MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc", "contributors")
+_MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc", "contributors", "title_reading", "author_reading")
 
 
 def _merge_books(books: "list[Book]") -> Book:
@@ -540,6 +607,8 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
         "",
         "NDL",
         contributors=_ndl_contributors(item),
+        title_reading=_xml_tag(item, "dcndl:titleTranscription"),
+        author_reading=_ndl_author_reading(item),
     )
 
 
