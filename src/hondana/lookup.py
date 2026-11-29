@@ -4,7 +4,8 @@ CiNii Books is available as an optional extra source (``order=(..., "cinii")``).
 
 Each source is tried on its own; one timing out never skips the rest.
 ``lookup(..., merge=True)`` queries every source and fills missing fields;
-``lookup_many()`` batches ISBNs with an optional ``rate`` limit.
+``lookup()`` (even without ``merge``) asks NDL once more when the first
+source has no contributor roles; ``lookup_many()`` batches ISBNs with an optional ``rate`` limit.
 ``search()`` looks up a title or author (no ISBN) via NDL Search and
 Open Library (Japan Search on request: ``sources=(..., "jpsearch")``,
 see :mod:`hondana.jpsearch`), and ranks hits with ``fold()``. No third-party dependencies
@@ -539,6 +540,28 @@ def _merge_books(books: "list[Book]") -> Book:
     return out
 
 
+def _roles_from_ndl(
+    book: Book,
+    isbn: str,
+    fetch: Fetch,
+    timeouts: Optional["dict[str, float]"],
+    on_error: Optional[Callable[[str, BaseException], None]],
+) -> Book:
+    """Fill ``Book.contributors`` from NDL. On failure the book is unchanged."""
+    f = fetch if not timeouts or "ndl" not in timeouts else _with_timeout(fetch, timeouts["ndl"])
+    try:
+        ndl = _ndl(isbn, f)
+    except Exception as e:  # timeout, parse error: keep the first source
+        if on_error:
+            on_error("ndl", e)
+        return book
+    if ndl and ndl.contributors:
+        book.contributors = ndl.contributors
+        if book.source and "NDL" not in book.source.split("+"):
+            book.source = f"{book.source}+NDL"
+    return book
+
+
 def lookup(
     raw_isbn: str,
     *,
@@ -562,7 +585,11 @@ def lookup(
 
     ``merge=True`` queries every source in ``order`` and fills missing fields from
     later ones (first non-empty wins per field). Default ``False`` keeps the
-    first-wins behaviour.
+    first-wins behaviour, except for contributor roles: when the winning
+    source has none and ``"ndl"`` is in ``order`` but has not been tried yet,
+    NDL is asked once to fill ``Book.contributors`` (openBD often leaves
+    them empty). If that request fails or NDL also has no roles, the original
+    record is kept. Other fields are not taken from NDL in this step.
 
     ``"jpsearch"`` (Japan Search) is opt-in: ``order=(..., "jpsearch")``.
     It matches the ISBN exactly through the SPARQL endpoint, applies each
@@ -576,13 +603,17 @@ def lookup(
     unknown = set(timeouts or ()) - set(SOURCES) - {"jpsearch"}
     if unknown:
         raise ValueError(f"unknown source(s) in timeouts: {', '.join(sorted(unknown))}")
+    order = tuple(order)
     found: "list[Book]" = []
+    tried_ndl = False
     for name in order:
         f = fetch if not timeouts or name not in timeouts else _with_timeout(fetch, timeouts[name])
         last: "list[str]" = []
         if raw:
             f = _recording(f, last)
         try:
+            if name == "ndl":
+                tried_ndl = True
             if name == "jpsearch":
                 b = _jpsearch_lookup(isbn, f, jpsearch_policy, on_skip, raw)
             else:
@@ -595,6 +626,8 @@ def lookup(
             if raw and last and b.raw is None:
                 b.raw = last[-1]
             if not merge:
+                if not b.contributors and not tried_ndl and "ndl" in order:
+                    b = _roles_from_ndl(b, isbn, fetch, timeouts, on_error)
                 return b
             found.append(b)
     if not found:

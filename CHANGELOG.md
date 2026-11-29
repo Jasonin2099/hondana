@@ -13,7 +13,8 @@
   CSL `editor` / `translator` / `illustrator` / `editorial-director` (監修).
   A translator is no longer exported as an author. `loads()` reads the
   roles back. `parse_contributors()`, `role_of()`, `export.people()`.
-  openBD often sends no roles; `lookup(..., merge=True)` fills them from NDL.
+  openBD often sends no roles; default `lookup()` then asks NDL once to
+  fill them (see Fixed).
 - **Readings from the source.** `Book.title_reading` / `Book.author_reading`
   from NDL (`dcndl:titleTranscription` / `creatorTranscription`) and openBD
   (ONIX `collationkey`), life dates dropped. Nothing is guessed.
@@ -43,6 +44,13 @@
 
 ### Fixed
 
+- **Default `lookup()` fills contributor roles from NDL.** openBD often
+  sends no `ContributorRole`, so a translator (角征典 of リーダブルコード)
+  was exported as an author unless `merge=True`. `lookup()` now makes one
+  extra NDL request when the first source has no roles and `"ndl"` is in
+  `order` but has not been tried yet. Other fields stay with the first
+  source; if NDL fails, that record is kept as is. Omit `"ndl"` from
+  `order` to skip the extra request. `merge=True` is unchanged.
 - **Authority-form names in exports.** openBD and NDL send names like
   `夏目,漱石,1867-1916` or several people in one string
   (`Rowling,J.K,1965- 松岡,佑子`). BibTeX got `author = {夏目,漱石,1867-1916}`

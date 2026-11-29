@@ -26,7 +26,10 @@ OL = (200, json.dumps({"ISBN:" + ISBN: {"title": "I Am a Cat", "authors": [{"nam
 def test_first_source_wins():
     calls = []
     b = lookup("4003101014", fetch=fake({"openbd": OBD, "ndl": NDL}, calls))
-    assert b.source == "openBD" and b.year == "1990" and len(calls) == 1
+    assert b.source == "openBD" and b.year == "1990" and len(calls) == 2
+    # first-wins still holds; the second call is NDL, asked only for roles
+    # (this NDL fixture has no 責任表示, so contributors stay empty)
+    assert "openbd" in calls[0] and "ndl" in calls[1] and b.contributors == []
 
 
 def test_fallback_on_error_and_empty():
@@ -54,10 +57,11 @@ def test_cached_fetch_reuses_answers_until_ttl():
     f = cached(fake({"openbd": OBD}, calls), ttl=60, clock=lambda: now[0])
     assert lookup(ISBN, fetch=f).source == "openBD"
     assert lookup(ISBN, fetch=f).source == "openBD"
-    assert len(calls) == 1
+    # openBD + NDL role-fill (404); both 200/404 answers are cached
+    assert len(calls) == 2
     now[0] = 61
     lookup(ISBN, fetch=f)
-    assert len(calls) == 2
+    assert len(calls) == 4
 
 
 def test_cached_fetch_keeps_404_but_not_errors():
@@ -165,7 +169,8 @@ def test_merge_first_nonempty_wins_per_field():
 def test_merge_false_still_first_wins():
     calls = []
     b = lookup(ISBN, fetch=fake({"openbd": OBD_SPARSE, "ndl": NDL}, calls), merge=False)
-    assert b.source == "openBD" and b.publisher == "" and len(calls) == 1
+    assert b.source == "openBD" and b.publisher == "" and len(calls) == 2
+    # NDL is asked for roles only; publisher is not taken from it
 
 
 def test_merge_raw_keeps_first_body():
