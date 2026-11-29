@@ -107,3 +107,51 @@ so we do not grow a citeproc, a full BibTeX parser, or a holdings search.
 Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
+
+## Batch 5 (proposal — not approved yet)
+
+Drafted 2026-11-29 after 0.4.0. Nothing here is implemented; each item waits for
+an OK, and a release would need a separate one. The theme is getting the book
+data we *already fetch* right in exports, instead of adding sources. Checked
+against real openBD / NDL Search responses (9784101010014 on both,
+9784915512377 on openBD).
+
+- [ ] **Authority-form names (a bug today).** openBD and NDL often give names
+      as `夏目,漱石,1867-1916` or several in one string
+      (`Rowling,J.K,1965- 松岡,佑子`). `split_authors()` keeps each as one
+      name, so BibTeX gets `author = {夏目,漱石,1867-1916}` (BibTeX reads the
+      last part as the given name) and CSL a literal with the dates. Parse
+      the authority form: drop life dates, split space-separated entries,
+      `姓, 名` → CSL family / given for CJK and Western names alike.
+      nameparser and bibtexparser only know Western / BibTeX name syntax, so
+      this would be a small table-free parser of our own.
+- [ ] **Contributor roles.** NDL `dc:creator` carries role words (著, 作, 訳,
+      編, 監修, 絵 …), but today a translator is exported as an author. Keep
+      `(name, role)` pairs on `Book` and map them: CSL `translator` /
+      `editor` / `illustrator`, BibTeX `editor` (and biblatex `translator`),
+      RIS secondary-author tags. `author` stays a plain string for
+      compatibility. openBD's ONIX `ContributorRole` is often empty, so roles
+      come from the role words when present.
+- [ ] **Readings from the source, not guessed.** NDL returns
+      `dcndl:titleTranscription` / `creatorTranscription`, openBD's ONIX
+      `collationkey`. Expose them (`Book.title_reading`, `author_reading`) and
+      add a `sort_key()` for 五十音順 lists that uses them with `fold()`.
+      No reading generation: pykakasi / cutlet / SudachiPy already do that,
+      need dictionaries and guess personal names badly.
+- [ ] **Series, volume, edition.** openBD `summary.series` / `volume`, NDL
+      `dcndl:seriesTitle` / `dcndl:volume` / `dcndl:edition` → `Book` fields;
+      exported as BibTeX `series` / `volume` / `edition`, CSL
+      `collection-title` / `volume` / `edition`, RIS `T2` / `VL` / `ET`, and
+      read back by `loads()`. Bunko and shinsho citations usually need the
+      series.
+- [ ] **Month precision.** NDL `dcterms:issued` is often `2003.6`, openBD
+      `pubdate` `200306`. Keep `year` as it is and add `issued` (`2003-06`)
+      for CSL `date-parts`, BibTeX `month` and RIS `DA`.
+- [ ] **Library identifiers we already receive.** NDL responses include
+      JP番号 (`dcndl:JPNO`), `NDLBibID` and NCID (`NIIBibID`); CiNii gives NCID.
+      Keep them in `to_dict()` / `--json` and the table output; exports only
+      where a standard field exists (none for JP番号, so not forced in).
+
+Still out of scope: citation *formatting* (pipe CSL-JSON to pandoc /
+citeproc), holdings or availability (Calil), a general BibTeX / RIS parser
+(bibtexparser, rispy), ISSN handling (python-stdnum), new metadata sources.
