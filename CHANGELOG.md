@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-11-29
+
+Batch 5: getting the book data we already fetch right in exports —
+authority-form names, contributor roles, source readings and 五十音順
+sorting, series / volume / edition, month precision, and library
+identifiers. Default `lookup()` now fills missing roles from NDL.
 
 ### Added
 
@@ -62,6 +67,8 @@
   removed after a space, `∥`, `／` or in brackets, so `山田耕作` stays whole.
 - NDL lookups and searches keep every `dc:creator`, not only the first, and
   read the `尾田/栄一郎` form as one person.
+
+Install: `pip install hondana-ja==0.5.0`.
 
 ## 0.4.0 — 2026-11-28
 

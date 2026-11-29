@@ -108,10 +108,10 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
-## Batch 5 (approved and done 2026-11-29, not released)
+## Batch 5 (approved and released as 0.5.0, 2026-11-29)
 
 Drafted 2026-11-29 after 0.4.0 and approved as written the same day; items are
-done in the order below, the name fix first. A release still needs its own OK. The theme is getting the book
+done in the order below, the name fix first. Released as 0.5.0. The theme is getting the book
 data we *already fetch* right in exports, instead of adding sources. Checked
 against real openBD / NDL Search responses (9784101010014 on both,
 9784915512377 on openBD).
@@ -151,6 +151,8 @@ against real openBD / NDL Search responses (9784101010014 on both,
       JP番号 (`dcndl:JPNO`), `NDLBibID` and NCID (`NIIBibID`); CiNii gives NCID.
       Keep them in `to_dict()` / `--json` and the table output; exports only
       where a standard field exists (none for JP番号, so not forced in).
+
+- [x] Release 0.5.0 (GitHub Release → PyPI)
 
 Still out of scope: citation *formatting* (pipe CSL-JSON to pandoc /
 citeproc), holdings or availability (Calil), a general BibTeX / RIS parser
