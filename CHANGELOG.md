@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Added
+
+- **Contributor roles.** `Book.contributors` holds `(name, role)` pairs when
+  the source states roles: NDL's 責任表示 (authority names kept when the
+  counts match) and openBD's ONIX `ContributorRole`. Without it, role words
+  in `Book.author` are used (`A、B著、C訳`). Roles map to BibTeX `editor`
+  and biblatex `translator` / `illustrator` / `editora` (監修, with
+  `editoratype = {collaborator}`), RIS `A2` (editor) / `A4` (translator),
+  CSL `editor` / `translator` / `illustrator` / `editorial-director` (監修).
+  A translator is no longer exported as an author. `loads()` reads the
+  roles back. `parse_contributors()`, `role_of()`, `export.people()`.
+  openBD often sends no roles; `lookup(..., merge=True)` fills them from NDL.
+
 ### Fixed
 
 - **Authority-form names in exports.** openBD and NDL send names like

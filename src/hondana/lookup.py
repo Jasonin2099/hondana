@@ -23,12 +23,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable, Dict, Iterable, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from .ccode import CCode, decode_ccode
 from .ndc import NdcClass, ndc_class
 from .isbn import to_isbn13
 from .fold import fold
+from .names import parse_contributors, parse_names
 
 __all__ = ["Book", "lookup", "lookup_many", "search", "SOURCES", "Fetch", "urllib_fetch", "cached"]
 
@@ -107,6 +108,12 @@ class Book:
     #: Credit line to show with this record when the source asks for one
     #: (Japan Search, see :func:`hondana.jpsearch.attribution`).
     attribution: str = ""
+    #: ``(name, role)`` pairs when the source states roles (NDL 責任表示,
+    #: openBD ONIX ``ContributorRole``). Roles are the keys of
+    #: :data:`hondana.names.ROLES` (``author``, ``editor``, ``translator``,
+    #: ``supervisor``, ``illustrator``, ``contributor``). ``author`` stays the
+    #: source's plain string; the exporters prefer this list when it is set.
+    contributors: List[Tuple[str, str]] = field(default_factory=list)
 
     def __bool__(self) -> bool:
         return bool(self.title)
@@ -132,6 +139,10 @@ class Book:
         for k in ("licence", "attribution"):
             if not d[k]:
                 del d[k]
+        if self.contributors:
+            d["contributors"] = [{"name": n, "role": r} for n, r in self.contributors]
+        else:
+            del d["contributors"]
         info = self.ccode_info
         if info is not None:
             d["ccode_labels"] = {k: v for k, v in info._asdict().items() if k != "code"}
@@ -205,8 +216,34 @@ def _openbd(isbn: str, fetch: Fetch) -> Optional[Book]:
     return Book(
         isbn, s.get("title", ""), s.get("author", ""), s.get("publisher", ""),
         (s.get("pubdate") or "")[:4], _https(s.get("cover", "")), "openBD",
-        ccode=ccode, ndc=ndc,
+        ccode=ccode, ndc=ndc, contributors=_openbd_contributors(d),
     )
+
+
+# JPRO-ONIX ContributorRole codes openBD uses (ONIX code list 17).
+_ONIX_ROLES = {
+    "A01": "author", "A38": "author", "B01": "editor", "B06": "translator",
+    "B20": "supervisor", "A12": "illustrator",
+}
+
+
+def _openbd_contributors(payload: "dict[str, Any]") -> "list[tuple[str, str]]":
+    """``(name, role)`` from ONIX ``Contributor`` — only when roles are given
+    (often they are empty; the exporters then read role words from ``author``)."""
+    people = ((payload.get("onix") or {}).get("DescriptiveDetail") or {}).get("Contributor")
+    out: "list[tuple[str, str]]" = []
+    any_role = False
+    for c in _as_list(people):
+        if not isinstance(c, dict):
+            continue
+        name = (c.get("PersonName") or {}).get("content") if isinstance(c.get("PersonName"), dict) else c.get("PersonName")
+        if not name:
+            continue
+        codes = [str(x) for x in _as_list(c.get("ContributorRole")) if x]
+        any_role = any_role or bool(codes)
+        role = next((_ONIX_ROLES[x] for x in codes if x in _ONIX_ROLES), "contributor" if codes else "author")
+        out.append((str(name).strip(), role))
+    return out if any_role else []
 
 
 def _ndl(isbn: str, fetch: Fetch) -> Optional[Book]:
@@ -223,7 +260,7 @@ def _ndl(isbn: str, fetch: Fetch) -> Optional[Book]:
     if not title:
         return None
     year = (re.search(r"\d{4}", g("dcterms:issued")) or [""])[0] if g("dcterms:issued") else ""
-    return Book(isbn, title, _ndl_creators(it), g("dc:publisher"), year, "", "NDL")
+    return Book(isbn, title, _ndl_creators(it), g("dc:publisher"), year, "", "NDL", contributors=_ndl_contributors(it))
 
 
 def _ndl_creators(item: str) -> str:
@@ -241,6 +278,24 @@ def _ndl_creators(item: str) -> str:
         if name:
             out.append(name)
     return "; ".join(out)
+
+
+def _ndl_contributors(item: str) -> "list[tuple[str, str]]":
+    """Roles from the 責任表示 in an NDL item's description.
+
+    The 責任表示 names people as printed (``J.K.ローリング 作,松岡佑子 訳``);
+    when it lists as many people as there are ``dc:creator`` entries, the
+    authority forms are kept and only the roles taken from it (both follow
+    the title page order). Empty when there is no 責任表示.
+    """
+    m = re.search(r"責任表示：([^<]+)", item)
+    if not m:
+        return []
+    stated = parse_contributors(html.unescape(m.group(1)).replace(",", "、"))
+    creators = [n for c in _ndl_creators(item).split("; ") for n in parse_names(c)[:1]]
+    if creators and len(creators) == len(stated):
+        return [(str(n), c.role) for n, c in zip(creators, stated)]
+    return [(str(c.name), c.role) for c in stated]
 
 
 def _google(isbn: str, fetch: Fetch) -> Optional[Book]:
@@ -321,7 +376,7 @@ def _recording(fetch: Fetch, sink: "list[str]") -> Fetch:
     return f
 
 
-_MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc")
+_MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc", "contributors")
 
 
 def _merge_books(books: "list[Book]") -> Book:
@@ -484,6 +539,7 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
         year,
         "",
         "NDL",
+        contributors=_ndl_contributors(item),
     )
 
 

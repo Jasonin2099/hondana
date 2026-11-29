@@ -15,9 +15,20 @@ from typing import Any, Dict, Iterable, List, Sequence, Union
 
 from .isbn import hyphenate
 from .lookup import Book
-from .names import Name, parse_names
+from .names import Name, parse_contributors, parse_names
 
-__all__ = ["to_bibtex", "to_ris", "to_csl", "dumps", "FORMATS", "RIS_LICENCE_PREFIX"]
+__all__ = ["to_bibtex", "to_ris", "to_csl", "dumps", "people", "FORMATS", "RIS_LICENCE_PREFIX"]
+
+# Contributor roles in each format. BibTeX ``translator`` / ``illustrator`` /
+# ``editora`` are biblatex fields (classic BibTeX ignores them). 監修 has no
+# field of its own: biblatex ``editora`` with ``editoratype = {collaborator}``,
+# CSL ``editorial-director``; RIS has no tag for it or for illustrators.
+_BIBTEX_ROLES = (("author", "author"), ("editor", "editor"), ("translator", "translator"),
+                 ("illustrator", "illustrator"), ("supervisor", "editora"))
+_RIS_ROLES = (("author", "AU"), ("editor", "A2"), ("translator", "A4"))
+_CSL_ROLES = (("author", "author"), ("editor", "editor"), ("translator", "translator"),
+              ("illustrator", "illustrator"), ("supervisor", "editorial-director"),
+              ("contributor", "contributor"))
 
 FORMATS = ("bibtex", "ris", "csl")
 
@@ -57,10 +68,25 @@ def citation_key(book: Book) -> str:
 
 
 def split_authors(author: str) -> List[str]:
-    """Split a source author string into individual names, dropping role words
-    and life dates. Authority forms come back as ``family, given``
-    (``"夏目,漱石,1867-1916"`` → ``["夏目, 漱石"]``); see :mod:`hondana.names`."""
-    return [str(n) for n in parse_names(author)]
+    """The authors in a source author string: role words and life dates dropped,
+    people with another role (訳, 編, 監修, 絵 …) left out. Authority forms come
+    back as ``family, given`` (``"夏目,漱石,1867-1916"`` → ``["夏目, 漱石"]``);
+    see :mod:`hondana.names`."""
+    return [str(c.name) for c in parse_contributors(author) if c.role == "author"]
+
+
+def people(book: Book) -> Dict[str, List[Name]]:
+    """``{role: [Name, …]}`` for a book: from ``Book.contributors`` when the
+    source gave roles, otherwise from the role words in ``Book.author``."""
+    out: Dict[str, List[Name]] = {}
+    if book.contributors:
+        for name, role in book.contributors:
+            for n in parse_names(name)[:1]:
+                out.setdefault(role or "author", []).append(n)
+    else:
+        for c in parse_contributors(book.author):
+            out.setdefault(c.role, []).append(c.name)
+    return out
 
 
 def _csl_name(name: Name) -> Dict[str, str]:
@@ -98,9 +124,12 @@ def _credits(book: Book) -> tuple[str, str]:
 def to_bibtex(book: Book) -> str:
     """Render one book as a UTF-8 BibTeX ``@book`` entry."""
     fields = [_bibtex_field("title", book.title)] if book.title else []
-    authors = split_authors(book.author)
-    if authors:
-        fields.append(_bibtex_field("author", " and ".join(authors)))
+    who = people(book)
+    for role, key in _BIBTEX_ROLES:
+        if who.get(role):
+            fields.append(_bibtex_field(key, " and ".join(str(n) for n in who[role])))
+            if key == "editora":
+                fields.append(_bibtex_field("editoratype", "collaborator"))
     if book.publisher:
         fields.append(_bibtex_field("publisher", book.publisher))
     year = _year(book)
@@ -123,8 +152,10 @@ def to_ris(book: Book) -> str:
     lines = ["TY  - BOOK"]
     if book.title:
         lines.append(f"TI  - {book.title}")
-    for name in split_authors(book.author):
-        lines.append(f"AU  - {name}")
+    who = people(book)
+    for role, tag in _RIS_ROLES:
+        for n in who.get(role, []):
+            lines.append(f"{tag}  - {n}")
     if book.publisher:
         lines.append(f"PB  - {book.publisher}")
     year = _year(book)
@@ -148,9 +179,10 @@ def to_csl(book: Book) -> Dict[str, Any]:
     item: Dict[str, Any] = {"id": citation_key(book), "type": "book"}
     if book.title:
         item["title"] = book.title
-    authors = parse_names(book.author)
-    if authors:
-        item["author"] = [_csl_name(n) for n in authors]
+    who = people(book)
+    for role, key in _CSL_ROLES:
+        if who.get(role):
+            item[key] = [_csl_name(n) for n in who[role]]
     if book.publisher:
         item["publisher"] = book.publisher
     year = _year(book)

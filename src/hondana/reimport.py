@@ -13,18 +13,21 @@ What is understood:
 
 * BibTeX: any ``@type{key, …}`` entry (``@comment`` / ``@string`` /
   ``@preamble`` are skipped), values in ``{…}`` (nested braces ok), ``"…"`` or
-  bare numbers; ``author`` split on ``and``; the escapes ``to_bibtex`` writes
+  bare numbers; ``author`` split on ``and`` (likewise ``editor``,
+  ``translator``, ``illustrator``, ``editora``); the escapes ``to_bibtex`` writes
   are undone and remaining case-protecting braces dropped; ``copyright`` is
   the metadata licence, ``note`` the credit line.
-* RIS: ``TY`` … ``ER`` records; ``TI``/``T1``, ``AU``/``A1``, ``PB``,
+* RIS: ``TY`` … ``ER`` records; ``TI``/``T1``, ``AU``/``A1``, ``A2``/``ED``
+  (editor), ``A4`` (translator), ``PB``,
   ``PY``/``Y1``/``DA`` (year taken from the first four digits), ``SN``;
   ``N1`` is the credit line, except a line ``Licence:`` / ``License:`` which
   is the metadata licence.
 * CSL-JSON: one item or an array; ``title``, ``author`` (``literal`` or
-  ``family`` + ``given``), ``publisher``, ``issued`` (``date-parts``, ``raw``
+  ``family`` + ``given``) and the other name roles hondana writes, ``publisher``, ``issued`` (``date-parts``, ``raw``
   or ``literal``), ``ISBN``; ``license`` (or ``licence``) is the metadata
   licence, ``note`` the credit line.
 
+People with another role than author go to ``Book.contributors``.
 Several authors are joined with ``"; "`` — :func:`hondana.export.split_authors`
 splits on it, so ``dumps(loads(text))`` gives the same authors back. ISBNs
 that check out are stored as 13 digits like the lookup sources do; anything
@@ -34,7 +37,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .isbn import is_valid, to_isbn13
 from .lookup import Book
@@ -47,6 +50,11 @@ _RIS_LINE = re.compile(r"^([A-Z][A-Z0-9])  -(?: (.*))?$")
 # writes, and the American spelling.
 _RIS_LICENCE = re.compile(r"^(?:Licence|License)\s*:\s*(.+)$")
 _BIBTEX_SKIP = {"comment", "string", "preamble"}
+# Contributor roles besides the author (see hondana.export).
+_BIBTEX_OTHER_ROLES = (("editor", "editor"), ("translator", "translator"), ("illustrator", "illustrator"))
+_RIS_OTHER_ROLES = (("A2", "editor"), ("ED", "editor"), ("A4", "translator"))
+_CSL_OTHER_ROLES = (("editor", "editor"), ("translator", "translator"), ("illustrator", "illustrator"),
+                    ("editorial-director", "supervisor"), ("contributor", "contributor"))
 
 # The inverse of export._BIBTEX_SPECIALS (plus the brace-less forms of the two
 # text commands, which BibTeX tools also write).
@@ -102,11 +110,17 @@ def _book(
     isbn: str,
     licence: str = "",
     attribution: str = "",
+    others: Optional[List[Tuple[str, str]]] = None,
 ) -> Book:
+    authors = [a.strip() for a in authors if a.strip()]
+    others = [(n.strip(), r) for n, r in (others or []) if n.strip()]
     return Book(
         isbn=_isbn(isbn),
         title=title.strip(),
-        author="; ".join(a.strip() for a in authors if a.strip()),
+        author="; ".join(authors),
+        # Roles are only kept when someone is not an author, so plain files
+        # read back exactly as before.
+        contributors=[(a, "author") for a in authors] + others if others else [],
         publisher=publisher.strip(),
         year=_year(year),
         source=fmt,
@@ -185,11 +199,16 @@ def from_bibtex(text: str) -> List[Book]:
         # Drop the citation key ("isbn978…,").
         key_end = body.find(",")
         fields = _bibtex_fields(body[key_end + 1:] if key_end >= 0 else "")
-        authors = re.split(r"\s+and\s+", fields.get("author", "")) if fields.get("author") else []
+        def names(key: str) -> List[str]:
+            return re.split(r"\s+and\s+", fields[key]) if fields.get(key) else []
+        others = [(n, role) for key, role in _BIBTEX_OTHER_ROLES for n in names(key)]
+        if fields.get("editora"):
+            role = "supervisor" if fields.get("editoratype", "collaborator") == "collaborator" else "editor"
+            others += [(n, role) for n in names("editora")]
         books.append(_book(
-            "bibtex", fields.get("title", ""), authors, fields.get("publisher", ""),
+            "bibtex", fields.get("title", ""), names("author"), fields.get("publisher", ""),
             fields.get("year", "") or fields.get("date", ""), fields.get("isbn", ""),
-            fields.get("copyright", ""), fields.get("note", ""),
+            fields.get("copyright", ""), fields.get("note", ""), others,
         ))
     return books
 
@@ -235,9 +254,10 @@ def _ris_book(rec: Dict[str, List[str]]) -> Book:
         return ""
     authors = rec.get("AU", []) + rec.get("A1", [])
     licence, attribution = _credits_from_n1(rec.get("N1", []))
+    others = [(n, role) for tag, role in _RIS_OTHER_ROLES for n in rec.get(tag, [])]
     return _book(
         "ris", first("TI", "T1"), authors, first("PB"), first("PY", "Y1", "DA"), first("SN"),
-        licence, attribution,
+        licence, attribution, others,
     )
 
 
@@ -271,11 +291,12 @@ def from_csl(data: Any) -> List[Book]:
         if not isinstance(item, dict):
             raise ValueError("CSL-JSON items must be objects")
         authors = [_csl_author(a) for a in item.get("author") or []]
+        others = [(_csl_author(a), role) for key, role in _CSL_OTHER_ROLES for a in item.get(key) or []]
         books.append(_book(
             "csl", str(item.get("title") or ""), authors, str(item.get("publisher") or ""),
             _csl_year(item.get("issued")), str(item.get("ISBN") or ""),
             str(item.get("license") or item.get("licence") or ""),
-            str(item.get("note") or ""),
+            str(item.get("note") or ""), others,
         ))
     return books
 
