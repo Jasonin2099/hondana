@@ -31,7 +31,7 @@ from .isbn import to_isbn13
 from .fold import fold, gojuon_key
 from .names import parse_contributors, parse_names
 
-__all__ = ["Book", "lookup", "lookup_many", "search", "SOURCES", "Fetch", "urllib_fetch", "cached"]
+__all__ = ["Book", "issued_month", "lookup", "lookup_many", "search", "SOURCES", "Fetch", "urllib_fetch", "cached"]
 
 # fetch(url, params, timeout) -> (status_code, body_text)
 Fetch = Callable[[str, Dict[str, Any], float], Tuple[int, str]]
@@ -124,6 +124,10 @@ class Book:
     series: str = ""
     volume: str = ""
     edition: str = ""
+    #: Publication date to the month, ``YYYY-MM`` (``2003-06``), when the
+    #: source gives one (openBD ``pubdate`` ``200306``, NDL ``2003.6``).
+    #: ``year`` is unchanged.
+    issued: str = ""
 
     def __bool__(self) -> bool:
         return bool(self.title)
@@ -149,7 +153,7 @@ class Book:
         for k in ("licence", "attribution"):
             if not d[k]:
                 del d[k]
-        for k in ("title_reading", "author_reading", "series", "volume", "edition"):
+        for k in ("title_reading", "author_reading", "series", "volume", "edition", "issued"):
             if not d[k]:
                 del d[k]
         if self.contributors:
@@ -200,6 +204,22 @@ class Book:
     def to_csl(self) -> Dict[str, Any]:
         from .export import to_csl
         return to_csl(self)
+
+
+_ISSUED = re.compile(r"(?<!\d)(\d{4})(?:[.\-/年]\s*(\d{1,2})(?!\d)|(\d{2})(?:\d{2})?(?!\d))")
+
+
+def issued_month(text: str) -> str:
+    """``YYYY-MM`` from the date forms book sources use, or ``""``.
+
+    >>> [issued_month(x) for x in ("200306", "20030610", "2003.6", "2003-06-10", "2003年6月", "2003", "2003.13")]
+    ['2003-06', '2003-06', '2003-06', '2003-06', '2003-06', '', '']
+    """
+    m = _ISSUED.search(text or "")
+    if not m:
+        return ""
+    month = int(m.group(2) or m.group(3) or 0)
+    return f"{m.group(1)}-{month:02d}" if 1 <= month <= 12 else ""
 
 
 def _https(u: str) -> str:
@@ -257,7 +277,7 @@ def _openbd(isbn: str, fetch: Fetch) -> Optional[Book]:
         ccode=ccode, ndc=ndc, contributors=_openbd_contributors(d),
         title_reading=_openbd_title_reading(d), author_reading=_openbd_author_reading(d),
         series=str(s.get("series") or "").strip(), volume=str(s.get("volume") or "").strip(),
-        edition=_openbd_edition(d),
+        edition=_openbd_edition(d), issued=issued_month(str(s.get("pubdate") or "")),
     )
 
 
@@ -335,6 +355,7 @@ def _ndl(isbn: str, fetch: Fetch) -> Optional[Book]:
         contributors=_ndl_contributors(it), title_reading=g("dcndl:titleTranscription"),
         author_reading=_ndl_author_reading(it),
         series=g("dcndl:seriesTitle"), volume=g("dcndl:volume"), edition=g("dcndl:edition"),
+        issued=issued_month(g("dcterms:issued")),
     )
 
 
@@ -387,7 +408,10 @@ def _google(isbn: str, fetch: Fetch) -> Optional[Book]:
         return None
     title = v["title"] + ("：" + v["subtitle"] if v.get("subtitle") else "")
     cover = _https(((v.get("imageLinks") or {}).get("thumbnail") or "")).replace("&edge=curl", "")
-    return Book(isbn, title, "、".join(v.get("authors") or []), v.get("publisher", ""), (v.get("publishedDate") or "")[:4], cover, "Google Books")
+    return Book(
+        isbn, title, "、".join(v.get("authors") or []), v.get("publisher", ""), (v.get("publishedDate") or "")[:4],
+        cover, "Google Books", issued=issued_month(v.get("publishedDate") or ""),
+    )
 
 
 def _openlibrary(isbn: str, fetch: Fetch) -> Optional[Book]:
@@ -436,7 +460,10 @@ def _cinii(isbn: str, fetch: Fetch) -> Optional[Book]:
     if not title:
         return None
     year = (re.search(r"\d{4}", _first(it.get("dc:date"))) or [""])[0]
-    return Book(isbn, title, _first(it.get("dc:creator")), _first(it.get("dc:publisher")), year, "", "CiNii Books")
+    return Book(
+        isbn, title, _first(it.get("dc:creator")), _first(it.get("dc:publisher")), year, "", "CiNii Books",
+        issued=issued_month(_first(it.get("dc:date"))),
+    )
 
 
 SOURCES: "dict[str, Source]" = {"openbd": _openbd, "ndl": _ndl, "google": _google, "openlibrary": _openlibrary, "cinii": _cinii}
@@ -457,7 +484,7 @@ def _recording(fetch: Fetch, sink: "list[str]") -> Fetch:
 
 
 _MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc", "contributors", "title_reading", "author_reading",
-                 "series", "volume", "edition")
+                 "series", "volume", "edition", "issued")
 
 
 def _merge_books(books: "list[Book]") -> Book:
@@ -626,6 +653,7 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
         series=_xml_tag(item, "dcndl:seriesTitle"),
         volume=_xml_tag(item, "dcndl:volume"),
         edition=_xml_tag(item, "dcndl:edition"),
+        issued=issued_month(issued),
     )
 
 

@@ -144,7 +144,7 @@ against real openBD / NDL Search responses (9784101010014 on both,
       `collection-title` / `volume` / `edition`, RIS `T2` / `VL` / `ET`, and
       read back by `loads()`. Bunko and shinsho citations usually need the
       series.
-- [ ] **Month precision.** NDL `dcterms:issued` is often `2003.6`, openBD
+- [x] **Month precision.** NDL `dcterms:issued` is often `2003.6`, openBD
       `pubdate` `200306`. Keep `year` as it is and add `issued` (`2003-06`)
       for CSL `date-parts`, BibTeX `month` and RIS `DA`.
 - [ ] **Library identifiers we already receive.** NDL responses include
