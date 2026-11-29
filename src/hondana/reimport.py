@@ -1,7 +1,8 @@
 """Read back the BibTeX, RIS and CSL-JSON that :mod:`hondana.export` writes.
 
 This is deliberately *not* a general parser. It reads the fields hondana
-exports — title, author, publisher, year, ISBN, and when present the metadata
+exports — title, author, publisher, year, ISBN, series / volume / edition,
+and when present the metadata
 licence and 出典 credit line — from files hondana (or a
 reference manager writing the same simple shapes) produced, so a reading list
 can go ``lookup → .bib → edit → back into Book``. For arbitrary BibTeX
@@ -14,17 +15,19 @@ What is understood:
 * BibTeX: any ``@type{key, …}`` entry (``@comment`` / ``@string`` /
   ``@preamble`` are skipped), values in ``{…}`` (nested braces ok), ``"…"`` or
   bare numbers; ``author`` split on ``and`` (likewise ``editor``,
-  ``translator``, ``illustrator``, ``editora``); the escapes ``to_bibtex`` writes
+  ``translator``, ``illustrator``, ``editora``); ``series``, ``volume``,
+  ``edition``; the escapes ``to_bibtex`` writes
   are undone and remaining case-protecting braces dropped; ``copyright`` is
   the metadata licence, ``note`` the credit line.
 * RIS: ``TY`` … ``ER`` records; ``TI``/``T1``, ``AU``/``A1``, ``A2``/``ED``
-  (editor), ``A4`` (translator), ``PB``,
+  (editor), ``A4`` (translator), ``T2``/``T3`` (series), ``VL``, ``ET``, ``PB``,
   ``PY``/``Y1``/``DA`` (year taken from the first four digits), ``SN``;
   ``N1`` is the credit line, except a line ``Licence:`` / ``License:`` which
   is the metadata licence.
 * CSL-JSON: one item or an array; ``title``, ``author`` (``literal`` or
-  ``family`` + ``given``) and the other name roles hondana writes, ``publisher``, ``issued`` (``date-parts``, ``raw``
-  or ``literal``), ``ISBN``; ``license`` (or ``licence``) is the metadata
+  ``family`` + ``given``) and the other name roles hondana writes,
+  ``collection-title``, ``volume``, ``edition``, ``publisher``, ``issued``
+  (``date-parts``, ``raw`` or ``literal``), ``ISBN``; ``license`` (or ``licence``) is the metadata
   licence, ``note`` the credit line.
 
 People with another role than author go to ``Book.contributors``.
@@ -111,6 +114,9 @@ def _book(
     licence: str = "",
     attribution: str = "",
     others: Optional[List[Tuple[str, str]]] = None,
+    series: str = "",
+    volume: str = "",
+    edition: str = "",
 ) -> Book:
     authors = [a.strip() for a in authors if a.strip()]
     others = [(n.strip(), r) for n, r in (others or []) if n.strip()]
@@ -124,6 +130,9 @@ def _book(
         publisher=publisher.strip(),
         year=_year(year),
         source=fmt,
+        series=(series or "").strip(),
+        volume=(volume or "").strip(),
+        edition=(edition or "").strip(),
         licence=(licence or "").strip(),
         attribution=(attribution or "").strip(),
     )
@@ -209,6 +218,7 @@ def from_bibtex(text: str) -> List[Book]:
             "bibtex", fields.get("title", ""), names("author"), fields.get("publisher", ""),
             fields.get("year", "") or fields.get("date", ""), fields.get("isbn", ""),
             fields.get("copyright", ""), fields.get("note", ""), others,
+            fields.get("series", ""), fields.get("volume", ""), fields.get("edition", ""),
         ))
     return books
 
@@ -257,7 +267,7 @@ def _ris_book(rec: Dict[str, List[str]]) -> Book:
     others = [(n, role) for tag, role in _RIS_OTHER_ROLES for n in rec.get(tag, [])]
     return _book(
         "ris", first("TI", "T1"), authors, first("PB"), first("PY", "Y1", "DA"), first("SN"),
-        licence, attribution, others,
+        licence, attribution, others, first("T2", "T3"), first("VL"), first("ET"),
     )
 
 
@@ -297,6 +307,8 @@ def from_csl(data: Any) -> List[Book]:
             _csl_year(item.get("issued")), str(item.get("ISBN") or ""),
             str(item.get("license") or item.get("licence") or ""),
             str(item.get("note") or ""), others,
+            str(item.get("collection-title") or ""), str(item.get("volume") or ""),
+            str(item.get("edition") or ""),
         ))
     return books
 

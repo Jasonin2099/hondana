@@ -119,6 +119,11 @@ class Book:
     title_reading: str = ""
     #: Author readings from the source, ``"; "`` between people, life dates dropped.
     author_reading: str = ""
+    #: Series (叢書名 / レーベル: 岩波文庫, 新潮文庫 …), volume (巻次) and
+    #: edition (版) as the source writes them.
+    series: str = ""
+    volume: str = ""
+    edition: str = ""
 
     def __bool__(self) -> bool:
         return bool(self.title)
@@ -144,7 +149,7 @@ class Book:
         for k in ("licence", "attribution"):
             if not d[k]:
                 del d[k]
-        for k in ("title_reading", "author_reading"):
+        for k in ("title_reading", "author_reading", "series", "volume", "edition"):
             if not d[k]:
                 del d[k]
         if self.contributors:
@@ -251,7 +256,14 @@ def _openbd(isbn: str, fetch: Fetch) -> Optional[Book]:
         (s.get("pubdate") or "")[:4], _https(s.get("cover", "")), "openBD",
         ccode=ccode, ndc=ndc, contributors=_openbd_contributors(d),
         title_reading=_openbd_title_reading(d), author_reading=_openbd_author_reading(d),
+        series=str(s.get("series") or "").strip(), volume=str(s.get("volume") or "").strip(),
+        edition=_openbd_edition(d),
     )
+
+
+def _openbd_edition(payload: "dict[str, Any]") -> str:
+    dd = (payload.get("onix") or {}).get("DescriptiveDetail") or {}
+    return str(dd.get("EditionStatement") or "").strip() if isinstance(dd, dict) else ""
 
 
 def _openbd_title_reading(payload: "dict[str, Any]") -> str:
@@ -322,6 +334,7 @@ def _ndl(isbn: str, fetch: Fetch) -> Optional[Book]:
         isbn, title, _ndl_creators(it), g("dc:publisher"), year, "", "NDL",
         contributors=_ndl_contributors(it), title_reading=g("dcndl:titleTranscription"),
         author_reading=_ndl_author_reading(it),
+        series=g("dcndl:seriesTitle"), volume=g("dcndl:volume"), edition=g("dcndl:edition"),
     )
 
 
@@ -443,7 +456,8 @@ def _recording(fetch: Fetch, sink: "list[str]") -> Fetch:
     return f
 
 
-_MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc", "contributors", "title_reading", "author_reading")
+_MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc", "contributors", "title_reading", "author_reading",
+                 "series", "volume", "edition")
 
 
 def _merge_books(books: "list[Book]") -> Book:
@@ -609,6 +623,9 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
         contributors=_ndl_contributors(item),
         title_reading=_xml_tag(item, "dcndl:titleTranscription"),
         author_reading=_ndl_author_reading(item),
+        series=_xml_tag(item, "dcndl:seriesTitle"),
+        volume=_xml_tag(item, "dcndl:volume"),
+        edition=_xml_tag(item, "dcndl:edition"),
     )
 
 

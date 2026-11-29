@@ -269,6 +269,10 @@ assert "translator = {角征典}" in to_bibtex(tr)
 assert to_csl(tr)["translator"] == [{"literal": "角征典"}]
 ```
 
+Series (岩波文庫 …), volume and edition go to BibTeX `series` / `volume` /
+`edition`, RIS `T2` / `VL` / `ET` and CSL `collection-title` / `volume` /
+`edition` when the source has them (NDL usually does; openBD has the series).
+
 Roles in each format: BibTeX `editor`, and the biblatex fields `translator`,
 `illustrator` and `editora` + `editoratype = {collaborator}` for 監修; RIS
 `A2` (editor) and `A4` (translator) — RIS has no tag for 監修 or
