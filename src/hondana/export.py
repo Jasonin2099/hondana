@@ -15,22 +15,12 @@ from typing import Any, Dict, Iterable, List, Sequence, Union
 
 from .isbn import hyphenate
 from .lookup import Book
+from .names import Name, parse_names
 
 __all__ = ["to_bibtex", "to_ris", "to_csl", "dumps", "FORMATS", "RIS_LICENCE_PREFIX"]
 
 FORMATS = ("bibtex", "ris", "csl")
 
-# Role words that openBD / NDL often glue onto the author field.
-_ROLE_TOKEN = re.compile(
-    r"^(?:著|編|訳|監修|編集|編著|共著|共編|作|撰)$"
-)
-_ROLE_SUFFIX = re.compile(
-    r"(?:著|編|訳|監修|編集|編著|共著|共編|作|撰)$"
-)
-# Split author lists. "and" is the BibTeX separator; Japanese sources use
-# enumerators and a full-width slash (「夏目漱石／著」).
-_AUTHOR_SPLIT = re.compile(r"\s*(?:、|，|;|／|/|\band\b)\s*")
-_WESTERN_NAME = re.compile(r"^([^,]+),\s+(.+)$")
 _YEAR = re.compile(r"(\d{4})")
 
 # LaTeX specials, replaced in a single pass by _bibtex_escape().
@@ -67,26 +57,16 @@ def citation_key(book: Book) -> str:
 
 
 def split_authors(author: str) -> List[str]:
-    """Split a source author string into individual names, dropping role words."""
-    text = (author or "").strip()
-    if not text:
-        return []
-    parts = [p.strip() for p in _AUTHOR_SPLIT.split(text) if p.strip()]
-    out: List[str] = []
-    for p in parts:
-        if _ROLE_TOKEN.match(p):
-            continue
-        p = _ROLE_SUFFIX.sub("", p).strip()
-        if p:
-            out.append(p)
-    return out
+    """Split a source author string into individual names, dropping role words
+    and life dates. Authority forms come back as ``family, given``
+    (``"夏目,漱石,1867-1916"`` → ``["夏目, 漱石"]``); see :mod:`hondana.names`."""
+    return [str(n) for n in parse_names(author)]
 
 
-def _csl_name(name: str) -> Dict[str, str]:
-    m = _WESTERN_NAME.match(name)
-    if m:
-        return {"family": m.group(1), "given": m.group(2)}
-    return {"literal": name}
+def _csl_name(name: Name) -> Dict[str, str]:
+    if name.family and name.given:
+        return {"family": name.family, "given": name.given}
+    return {"literal": str(name)}
 
 
 _BIBTEX_ESCAPES = dict(_BIBTEX_SPECIALS)
@@ -168,7 +148,7 @@ def to_csl(book: Book) -> Dict[str, Any]:
     item: Dict[str, Any] = {"id": citation_key(book), "type": "book"}
     if book.title:
         item["title"] = book.title
-    authors = split_authors(book.author)
+    authors = parse_names(book.author)
     if authors:
         item["author"] = [_csl_name(n) for n in authors]
     if book.publisher:
