@@ -108,10 +108,10 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
-## Batch 5 (proposal — not approved yet)
+## Batch 5 (approved 2026-11-29)
 
-Drafted 2026-11-29 after 0.4.0. Nothing here is implemented; each item waits for
-an OK, and a release would need a separate one. The theme is getting the book
+Drafted 2026-11-29 after 0.4.0 and approved as written the same day; items are
+done in the order below, the name fix first. A release still needs its own OK. The theme is getting the book
 data we *already fetch* right in exports, instead of adding sources. Checked
 against real openBD / NDL Search responses (9784101010014 on both,
 9784915512377 on openBD).
