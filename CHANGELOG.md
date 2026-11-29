@@ -14,6 +14,14 @@
   A translator is no longer exported as an author. `loads()` reads the
   roles back. `parse_contributors()`, `role_of()`, `export.people()`.
   openBD often sends no roles; `lookup(..., merge=True)` fills them from NDL.
+- **Readings from the source.** `Book.title_reading` / `Book.author_reading`
+  from NDL (`dcndl:titleTranscription` / `creatorTranscription`) and openBD
+  (ONIX `collationkey`), life dates dropped. Nothing is guessed.
+- **五十音順:** `Book.sort_key()` (`by="title"` or `"author"`) and
+  `gojuon_key()` sort by reading in Japanese dictionary order — voiced marks,
+  small kana and `ー` only break ties; written text is the fallback, kana
+  first, then Latin, then kanji without a reading. A partial NDL author
+  reading (only some people read) is not used for the author key.
 
 ### Fixed
 
