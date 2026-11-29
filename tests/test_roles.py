@@ -144,3 +144,92 @@ def test_openbd_empty_roles_leave_contributors_empty():
                     {"ContributorRole": [], "PersonName": {"content": "夏目, 漱石"}}]}}}]
     b = lookup("9784915512377", fetch=_only("openbd", (200, json.dumps(payload))), order=("openbd",))
     assert b.contributors == []
+
+
+# --- default lookup fills roles from NDL when the first source has none -----
+
+READABLE_ISBN = "9784873115658"
+READABLE_OBD = (200, json.dumps([{"summary": {
+    "title": "リーダブルコード : より良いコードを書くためのシンプルで実践的なテクニック",
+    "author": "Boswell,Dustin Foucher,Trevor 角,征典",
+    "publisher": "オーム社",
+    "pubdate": "201206",
+    "series": "THEORY/IN/PRACTICE",
+}}]))
+READABLE_NDL = (200, """<rss><item>
+<title>リーダブルコード : より良いコードを書くためのシンプルで実践的なテクニック</title>
+<description><![CDATA[<ul><li>責任表示：Dustin Boswell, Trevor Foucher 著,角征典 訳</li></ul>]]></description>
+<dc:creator>Boswell, Dustin</dc:creator>
+<dc:creator>Foucher, Trevor</dc:creator>
+<dc:creator>角, 征典</dc:creator>
+<dc:publisher>オライリー・ジャパン</dc:publisher>
+</item></rss>""")
+
+
+def _log(host_map, calls=None):
+    def fetch(url, params, timeout):
+        if calls is not None:
+            calls.append(url)
+        for host, resp in host_map.items():
+            if host in url:
+                if isinstance(resp, Exception):
+                    raise resp
+                return resp
+        return 404, ""
+    return fetch
+
+
+def test_default_lookup_fills_translator_from_ndl():
+    """リーダブルコード: openBD has no roles; default lookup still gets 角征典 as translator."""
+    calls = []
+    b = lookup(READABLE_ISBN, fetch=_log({"openbd": READABLE_OBD, "ndl": READABLE_NDL}, calls))
+    assert b.publisher == "オーム社"  # still openBD; not NDL's オライリー・ジャパン
+    assert b.contributors == [
+        ("Boswell, Dustin", "author"),
+        ("Foucher, Trevor", "author"),
+        ("角, 征典", "translator"),
+    ]
+    assert b.source == "openBD+NDL"
+    assert "translator = {角, 征典}" in to_bibtex(b)
+    assert "author = {Boswell, Dustin and Foucher, Trevor}" in to_bibtex(b)
+    assert to_csl(b)["translator"] == [{"family": "角", "given": "征典"}]
+    assert len(calls) == 2 and "openbd" in calls[0] and "ndl" in calls[1]
+
+
+def test_ndl_not_asked_when_openbd_already_has_roles():
+    payload = [{"summary": {"title": "某書", "author": "甲 乙"},
+                "onix": {"DescriptiveDetail": {"Contributor": [
+                    {"ContributorRole": ["A01"], "PersonName": {"content": "甲"}},
+                    {"ContributorRole": ["B06"], "PersonName": {"content": "乙"}},
+                ]}}}]
+    calls = []
+    b = lookup(READABLE_ISBN, fetch=_log({"openbd": (200, json.dumps(payload)), "ndl": READABLE_NDL}, calls))
+    assert b.contributors == [("甲", "author"), ("乙", "translator")]
+    assert b.source == "openBD" and len(calls) == 1
+
+
+def test_ndl_failure_keeps_openbd_result():
+    calls, errs = [], []
+    b = lookup(
+        READABLE_ISBN,
+        fetch=_log({"openbd": READABLE_OBD, "ndl": TimeoutError("x")}, calls),
+        on_error=lambda n, e: errs.append(n),
+    )
+    assert b.source == "openBD" and b.contributors == [] and b.publisher == "オーム社"
+    assert errs == ["ndl"] and len(calls) == 2
+
+    b = lookup(READABLE_ISBN, fetch=_log({"openbd": READABLE_OBD}))  # NDL 404
+    assert b.source == "openBD" and b.contributors == []
+
+
+def test_ndl_without_roles_does_not_change_source():
+    ndl = (200, "<rss><item><title>x</title><dc:creator>某</dc:creator></item></rss>")
+    b = lookup(READABLE_ISBN, fetch=_log({"openbd": READABLE_OBD, "ndl": ndl}))
+    assert b.source == "openBD" and b.contributors == []
+
+
+def test_order_without_ndl_skips_the_extra_request():
+    calls = []
+    b = lookup(READABLE_ISBN, fetch=_log({"openbd": READABLE_OBD, "ndl": READABLE_NDL}, calls),
+               order=("openbd",))
+    assert b.source == "openBD" and b.contributors == [] and len(calls) == 1

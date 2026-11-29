@@ -281,8 +281,9 @@ Roles in each format: BibTeX `editor`, and the biblatex fields `translator`,
 `illustrator` and `editora` + `editoratype = {collaborator}` for 監修; RIS
 `A2` (editor) and `A4` (translator) — RIS has no tag for 監修 or
 illustrators; CSL `editor`, `translator`, `illustrator`,
-`editorial-director` (監修). openBD often sends no roles at all; with
-`lookup(isbn, merge=True)` they come from NDL.
+`editorial-director` (監修). openBD often sends no roles at all;
+default `lookup()` then asks NDL once to fill them (the first source's
+other fields are kept). `merge=True` still fills every missing field.
 
 From the shell: `python -m hondana lookup --format bibtex 9784003101018`
 (also `--format ris` and `--format csl`). Japan Search records also write the
