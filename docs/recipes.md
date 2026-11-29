@@ -269,6 +269,10 @@ assert "translator = {角征典}" in to_bibtex(tr)
 assert to_csl(tr)["translator"] == [{"literal": "角征典"}]
 ```
 
+A month from the source (`Book.issued`, e.g. `2003-06` from openBD `200306`
+or NDL `2003.6`) is written as BibTeX `month = jun`, RIS `DA  - 2003/06` and
+CSL `"date-parts": [[2003, 6]]`.
+
 Series (岩波文庫 …), volume and edition go to BibTeX `series` / `volume` /
 `edition`, RIS `T2` / `VL` / `ET` and CSL `collection-title` / `volume` /
 `edition` when the source has them (NDL usually does; openBD has the series).

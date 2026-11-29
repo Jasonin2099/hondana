@@ -14,14 +14,15 @@ What is understood:
 
 * BibTeX: any ``@type{key, …}`` entry (``@comment`` / ``@string`` /
   ``@preamble`` are skipped), values in ``{…}`` (nested braces ok), ``"…"`` or
-  bare numbers; ``author`` split on ``and`` (likewise ``editor``,
+  bare numbers (and the month macros ``jan`` … ``dec``); ``author`` split on ``and`` (likewise ``editor``,
   ``translator``, ``illustrator``, ``editora``); ``series``, ``volume``,
-  ``edition``; the escapes ``to_bibtex`` writes
+  ``edition``; ``month`` (or a biblatex ``date``); the escapes ``to_bibtex`` writes
   are undone and remaining case-protecting braces dropped; ``copyright`` is
   the metadata licence, ``note`` the credit line.
 * RIS: ``TY`` … ``ER`` records; ``TI``/``T1``, ``AU``/``A1``, ``A2``/``ED``
   (editor), ``A4`` (translator), ``T2``/``T3`` (series), ``VL``, ``ET``, ``PB``,
-  ``PY``/``Y1``/``DA`` (year taken from the first four digits), ``SN``;
+  ``PY``/``Y1``/``DA`` (year taken from the first four digits, month from
+  ``DA`` ``YYYY/MM``), ``SN``;
   ``N1`` is the credit line, except a line ``Licence:`` / ``License:`` which
   is the metadata licence.
 * CSL-JSON: one item or an array; ``title``, ``author`` (``literal`` or
@@ -92,6 +93,22 @@ def _year(value: str) -> str:
     return m.group(0) if m else ""
 
 
+_MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def _issued(year: str, month: str) -> str:
+    """``YYYY-MM`` from a year and a month written as ``6``, ``06``, ``jun`` or ``June``."""
+    month = (month or "").strip().lower()
+    n = int(month) if month.isdigit() else (_MONTH_NAMES.index(month[:3]) + 1 if month[:3] in _MONTH_NAMES else 0)
+    return f"{year}-{n:02d}" if year and 1 <= n <= 12 else ""
+
+
+def _ris_month(value: str) -> str:
+    """Month from a RIS ``DA`` / ``PY`` value ``YYYY/MM/DD/other``."""
+    parts = (value or "").split("/")
+    return parts[1] if len(parts) > 1 else ""
+
+
 def _credits_from_n1(notes: List[str]) -> tuple[str, str]:
     """Split RIS ``N1`` lines into (licence, attribution)."""
     licence, lines = "", []
@@ -117,6 +134,7 @@ def _book(
     series: str = "",
     volume: str = "",
     edition: str = "",
+    month: str = "",
 ) -> Book:
     authors = [a.strip() for a in authors if a.strip()]
     others = [(n.strip(), r) for n, r in (others or []) if n.strip()]
@@ -129,6 +147,7 @@ def _book(
         contributors=[(a, "author") for a in authors] + others if others else [],
         publisher=publisher.strip(),
         year=_year(year),
+        issued=_issued(_year(year), month),
         source=fmt,
         series=(series or "").strip(),
         volume=(volume or "").strip(),
@@ -219,8 +238,15 @@ def from_bibtex(text: str) -> List[Book]:
             fields.get("year", "") or fields.get("date", ""), fields.get("isbn", ""),
             fields.get("copyright", ""), fields.get("note", ""), others,
             fields.get("series", ""), fields.get("volume", ""), fields.get("edition", ""),
+            fields.get("month", "") or _date_month(fields.get("date", "")),
         ))
     return books
+
+
+def _date_month(value: str) -> str:
+    """Month from a biblatex ``date`` (``2003-06`` / ``2003-06-10``)."""
+    m = re.match(r"^\d{4}-(\d{2})", value or "")
+    return m.group(1) if m else ""
 
 
 def _paren(text: str, i: int) -> tuple[str, int]:
@@ -268,6 +294,7 @@ def _ris_book(rec: Dict[str, List[str]]) -> Book:
     return _book(
         "ris", first("TI", "T1"), authors, first("PB"), first("PY", "Y1", "DA"), first("SN"),
         licence, attribution, others, first("T2", "T3"), first("VL"), first("ET"),
+        _ris_month(first("DA")) or _ris_month(first("PY", "Y1")),
     )
 
 
@@ -291,6 +318,15 @@ def _csl_year(issued: Any) -> str:
     return str(issued.get("raw") or issued.get("literal") or "")
 
 
+def _csl_month(issued: Any) -> str:
+    if not isinstance(issued, dict):
+        return ""
+    parts = issued.get("date-parts")
+    if isinstance(parts, list) and parts and isinstance(parts[0], list) and len(parts[0]) > 1:
+        return str(parts[0][1])
+    return ""
+
+
 def from_csl(data: Any) -> List[Book]:
     """Books from CSL-JSON: a JSON string, one item dict, or a list of items."""
     if isinstance(data, (str, bytes)):
@@ -308,7 +344,7 @@ def from_csl(data: Any) -> List[Book]:
             str(item.get("license") or item.get("licence") or ""),
             str(item.get("note") or ""), others,
             str(item.get("collection-title") or ""), str(item.get("volume") or ""),
-            str(item.get("edition") or ""),
+            str(item.get("edition") or ""), _csl_month(item.get("issued")),
         ))
     return books
 

@@ -50,8 +50,19 @@ _BIBTEX_SPECIALS = (
 
 
 def _year(book: Book) -> str:
-    m = _YEAR.search(book.year or "")
+    m = _YEAR.search(book.year or book.issued or "")
     return m.group(1) if m else ""
+
+
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def _month(book: Book) -> int:
+    """Month from ``Book.issued`` (0 if none, or if its year is not the exported one)."""
+    m = re.match(r"^(\d{4})-(\d{2})$", book.issued or "")
+    if not m or m.group(1) != _year(book) or not 1 <= int(m.group(2)) <= 12:
+        return 0
+    return int(m.group(2))
 
 
 def _isbn(book: Book) -> str:
@@ -138,6 +149,9 @@ def to_bibtex(book: Book) -> str:
     year = _year(book)
     if year:
         fields.append(_bibtex_field("year", year))
+    month = _month(book)
+    if month:  # the standard macro (jan … dec), understood by BibTeX and biblatex
+        fields.append(f"  month = {_MONTHS[month - 1]}")
     isbn = _isbn(book)
     if isbn:
         fields.append(_bibtex_field("isbn", isbn))
@@ -167,6 +181,9 @@ def to_ris(book: Book) -> str:
     year = _year(book)
     if year:
         lines.append(f"PY  - {year}")
+    month = _month(book)
+    if month:
+        lines.append(f"DA  - {year}/{month:02d}")
     isbn = _isbn(book)
     if isbn:
         lines.append(f"SN  - {isbn}")
@@ -196,7 +213,8 @@ def to_csl(book: Book) -> Dict[str, Any]:
         item["publisher"] = book.publisher
     year = _year(book)
     if year:
-        item["issued"] = {"date-parts": [[int(year)]]}
+        month = _month(book)
+        item["issued"] = {"date-parts": [[int(year), month] if month else [int(year)]]}
     isbn = _isbn(book)
     if isbn:
         item["ISBN"] = isbn

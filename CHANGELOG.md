@@ -28,6 +28,13 @@
   `series` / `volume` / `edition`, RIS `T2` / `VL` / `ET`, CSL
   `collection-title` / `volume` / `edition`, and read back by `loads()`.
   Bunko and shinsho citations usually need the series.
+- **Month precision.** `Book.issued` (`2003-06`) from openBD `pubdate`
+  (`200306`), NDL `dcterms:issued` (`2003.6`), Google Books and CiNii;
+  `year` is unchanged. Exported as CSL `date-parts` `[[2003, 6]]`, BibTeX
+  `month = jun` (the standard macro) and RIS `DA  - 2003/06`; read back by
+  `loads()` (also `month = {6}`, `June`, biblatex `date`). The month is
+  left out when its year differs from `year`. `issued_month()` parses the
+  source forms.
 
 ### Fixed
 
