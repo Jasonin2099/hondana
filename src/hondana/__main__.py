@@ -152,13 +152,22 @@ def _cmd_ndc(a: argparse.Namespace) -> int:
     return 1 if bad else 0
 
 
+def _library_ids(b: Book) -> str:
+    parts = [("JP", b.jpno), ("NDL", b.ndl_bibid), ("NCID", b.ncid)]
+    return " ".join(f"{k}:{v}" for k, v in parts if v)
+
+
 def _format_table(books: list[Book]) -> str:
-    cols = ("isbn", "title", "author", "publisher", "year", "source")
+    cols: "tuple[str, ...]" = ("isbn", "title", "author", "publisher", "year", "source")
     rows = [[(getattr(b, c) or "") for c in cols] for b in books]
+    if any(_library_ids(b) for b in books):  # only when a source sent some
+        cols += ("ids",)
+        for row, b in zip(rows, books):
+            row.append(_library_ids(b))
     widths = [len(c) for c in cols]
     for row in rows:
         for i, cell in enumerate(row):
-            widths[i] = max(widths[i], min(len(cell), 40))
+            widths[i] = max(widths[i], min(len(cell), 48 if cols[i] == "ids" else 40))
     def clip(s: str, w: int) -> str:
         return s if len(s) <= w else s[: w - 1] + "…"
     head = "  ".join(c.upper().ljust(widths[i]) for i, c in enumerate(cols))

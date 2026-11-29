@@ -35,6 +35,11 @@
   `loads()` (also `month = {6}`, `June`, biblatex `date`). The month is
   left out when its year differs from `year`. `issued_month()` parses the
   source forms.
+- **Library identifiers.** `Book.jpno` (JP番号), `Book.ndl_bibid` and
+  `Book.ncid` from NDL's typed `dc:identifier`s and CiNii's record URL.
+  They appear in `to_dict()` / `--json` and as an `IDS` column in table
+  output (only when a source sent one). Not written to BibTeX / RIS / CSL:
+  none of them has a standard field there.
 
 ### Fixed
 
