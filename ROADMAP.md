@@ -121,7 +121,7 @@ Checked against a live NDL SRU response (JP番号 90035836, 吾輩は猫であ�
       jplain sort Japanese entries by a `yomi` field, biblatex by `sortname`
       / `sorttitle`. Opt-in `to_bibtex(..., readings="yomi"|"biblatex")`,
       default output unchanged; read back by `loads()`.
-- [ ] **Language.** NDL sends `dcterms:language` (`jpn`, ISO 639-2) and
+- [x] **Language.** NDL sends `dcterms:language` (`jpn`, ISO 639-2) and
       Google Books `language`; we drop both. Add `Book.language` (BCP 47,
       `ja`) and export CSL `language`, biblatex `langid`, RIS `LA`. pandoc's
       citeproc only title-cases titles whose language is English or unset,

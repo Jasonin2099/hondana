@@ -292,7 +292,7 @@ LaTeX (off by default), pass `to_bibtex(book, readings="yomi")` for pBibTeX
 flag on the CLI: `--readings yomi`. The readings are the ones the source
 already sent; nothing is guessed. Japan Search records also write the
 metadata licence and 出典 credit line into the entry (BibTeX `copyright` /
-`note`, RIS `N1`, CSL `license` / `note`); see [japan-search.md](japan-search.md).
+`note`, RIS `N1`, CSL `license` / `note`); see [japan-search.md](japan-search.md). When the source states the book's language (NDL, Google Books), it is stored as `Book.language` (BCP 47, `ja`) and written as biblatex `langid`, RIS `LA` and CSL `language`.
 
 ## Sort a reading list in 五十音順
 
