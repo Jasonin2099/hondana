@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `requires-python` said `>=3.8` since 0.3.0, but `import hondana` fails on
+  Python 3.8 (`dict[str, str]` annotations in the ISBN range tables) and CI
+  never ran 3.8, so pip happily installed a broken package there. The floor
+  is now `>=3.9`, the lowest version CI tests, with per-version classifiers;
+  a test keeps both in step with the CI matrix.
+
 ## 0.5.0 — 2026-11-29
 
 Batch 5: getting the book data we already fetch right in exports —
