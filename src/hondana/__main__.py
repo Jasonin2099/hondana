@@ -21,7 +21,7 @@ from .ndc import ndc_class
 from .isbn import find_isbns, hyphenate, is_valid, registration_group, to_isbn13
 from .export import dumps
 from .reimport import loads
-from .lookup import DEFAULT_ORDER, Book
+from .lookup import DEFAULT_ORDER, Book, lookup_id
 from .dedupe import _AUTHOR_ALIASES, _ISBN_ALIASES, _TITLE_ALIASES, dedupe, resolve_field
 from . import fold, fold_steps, lookup_many, search
 
@@ -236,20 +236,46 @@ def _want_readings(a: argparse.Namespace, fmt: str) -> str:
     return readings
 
 def _cmd_lookup(a: argparse.Namespace) -> int:
-    isbns = list(a.isbn) or _read_text(()).split()
-    if not isbns:
-        print("no ISBN given", file=sys.stderr)
+    id_given = {k: v for k, v in {
+        "jpno": getattr(a, "jpno", "") or "",
+        "ndl_bibid": getattr(a, "ndl_bibid", "") or "",
+        "ncid": getattr(a, "ncid", "") or "",
+    }.items() if v.strip()}
+    isbns = list(a.isbn)
+    if id_given and isbns:
+        print("give either ISBNs or one of --jpno / --ndl-bibid / --ncid, not both", file=sys.stderr)
         return 1
-    order = tuple(dict.fromkeys(a.source)) if a.source else DEFAULT_ORDER
-    books = lookup_many(
-        isbns,
-        merge=a.merge,
-        rate=a.rate,
-        order=order,
-        on_error=lambda n, e: print(f"# {n}: {type(e).__name__}", file=sys.stderr),
-        jpsearch_policy=_jp_policy(a, order),
-        on_skip=_print_skip,
-    )
+    if len(id_given) > 1:
+        print("give exactly one of --jpno, --ndl-bibid, --ncid", file=sys.stderr)
+        return 1
+    if id_given:
+        try:
+            book = lookup_id(
+                jpno=id_given.get("jpno", ""),
+                ndl_bibid=id_given.get("ndl_bibid", ""),
+                ncid=id_given.get("ncid", ""),
+                on_error=lambda n, e: print(f"# {n}: {type(e).__name__}", file=sys.stderr),
+            )
+        except ValueError as e:
+            print(str(e), file=sys.stderr)
+            return 1
+        isbns = [next(iter(id_given.values()))]
+        books = [book]
+    else:
+        isbns = isbns or _read_text(()).split()
+        if not isbns:
+            print("no ISBN given (or use --jpno / --ndl-bibid / --ncid)", file=sys.stderr)
+            return 1
+        order = tuple(dict.fromkeys(a.source)) if a.source else DEFAULT_ORDER
+        books = lookup_many(
+            isbns,
+            merge=a.merge,
+            rate=a.rate,
+            order=order,
+            on_error=lambda n, e: print(f"# {n}: {type(e).__name__}", file=sys.stderr),
+            jpsearch_policy=_jp_policy(a, order),
+            on_skip=_print_skip,
+        )
     found = [b for b in books if b]
     missing = [isbn for isbn, b in zip(isbns, books) if b is None]
     for m in missing:
@@ -470,9 +496,12 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     l = sub.add_parser(
         "lookup",
-        help="look ISBNs up (openBD → NDL → Google Books → Open Library)",
+        help="look ISBNs up (openBD → NDL → Google Books → Open Library), or a JP番号 / NDLBibID / NCID",
     )
     l.add_argument("isbn", nargs="*", help="one or more ISBNs; reads them from stdin when omitted")
+    l.add_argument("--jpno", default="", help="look up this JP番号 (全国書誌番号), no ISBN needed")
+    l.add_argument("--ndl-bibid", dest="ndl_bibid", default="", help="look up this NDL bibliographic ID")
+    l.add_argument("--ncid", default="", help="look up this NCID (CiNii Books / NACSIS-CAT)")
     l.add_argument("--rate", type=float, default=0.5, metavar="SECONDS",
                    help="minimum seconds between lookups (default 0.5; be kind to free APIs)")
     l.add_argument("--merge", action="store_true", help="fill missing fields from later sources")

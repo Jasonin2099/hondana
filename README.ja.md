@@ -18,7 +18,7 @@ pip install hondana-ja
 ## 使い方
 
 ```python
-from hondana import fold, to_isbn13, hyphenate, registration_group, decode_ccode, ndc_class, lookup, lookup_many, search, dedupe, to_bibtex, to_ris, to_csl, loads
+from hondana import fold, to_isbn13, hyphenate, registration_group, decode_ccode, ndc_class, lookup, lookup_id, lookup_many, search, dedupe, to_bibtex, to_ris, to_csl, loads
 
 fold("圖書館") == fold("图书馆") == fold("図書館")   # True
 fold("ﾊﾘｰ・ﾎﾟｯﾀｰ") == fold("はりー ぽったー")         # True
@@ -55,7 +55,7 @@ NFKC だけでは足りない理由は [docs/why-not-nfkc.md](docs/why-not-nfkc.
 
 ## ISBN 検索
 
-ソースごとに独立して試すので、一つがタイムアウトしても残りは続行します。`merge=True` は `order` の全ソースを問い合わせ、項目ごとに最初の非空値を採用します（`source` は `openBD+NDL` のように連結）。最初のソース（多くは openBD）に役割が無いとき、既定の `lookup()` は役割だけを補うため NDL に 1 回だけ問い合わせます（『リーダブルコード』の角征典が訳者として出る）。失敗しても最初のソースの結果はそのままです。`order` から `"ndl"` を外すと、この追加の問い合わせはありません。`lookup_many()` は入力順に一括検索し、`rate` で間隔（秒）を指定できます。`fetch(url, params, timeout) -> (status, text)` を渡せば、HTTP クライアントの差し替え・キャッシュ・テスト用スタブが自由です。メモリ上の簡易 TTL キャッシュは `lookup(isbn, fetch=cached(ttl=3600))` で使えます。openBD に分類があれば `Book.ccode`（日本図書コードの C コード、先頭の C は付けない）と `Book.ndc` に入ります。`decode_ccode()` / `Book.ccode_info` は C コードを販売対象・発行形態・内容（大分類・中分類）のラベルに変換します。表は日本図書コード管理センター『利用の手引き 2025年版』p.24 の分類記号一覧表に準拠し、空欄（リザーブ）の中分類は `detail` が空になります。C コードは出版者が選ぶ棚分けの目安で、図書館の分類ではありません。`ndc_class()` / `Book.ndc_info` は NDC 分類記号の 1 桁目、つまり第1次区分（類目）の 10 区分だけを付けます（0 総記、1 哲学、2 歴史、3 社会科学、4 自然科学、5 技術、6 産業、7 芸術、8 言語、9 文学。日本図書館協会の公開ページの表記）。`913.6`、全角数字、`NDC10:` などの前置きを受け付けます。NDC の分類表は日本図書館協会の著作物なので、綱目以下は同梱しません。ISBN がなく書名や著者だけで探すときは `search()` です。既定では国立国会図書館と Open Library を引き、結果を `fold()` で並べます。
+ソースごとに独立して試すので、一つがタイムアウトしても残りは続行します。`merge=True` は `order` の全ソースを問い合わせ、項目ごとに最初の非空値を採用します（`source` は `openBD+NDL` のように連結）。最初のソース（多くは openBD）に役割が無いとき、既定の `lookup()` は役割だけを補うため NDL に 1 回だけ問い合わせます（『リーダブルコード』の角征典が訳者として出る）。失敗しても最初のソースの結果はそのままです。`order` から `"ndl"` を外すと、この追加の問い合わせはありません。`lookup_many()` は入力順に一括検索し、`rate` で間隔（秒）を指定できます。`fetch(url, params, timeout) -> (status, text)` を渡せば、HTTP クライアントの差し替え・キャッシュ・テスト用スタブが自由です。メモリ上の簡易 TTL キャッシュは `lookup(isbn, fetch=cached(ttl=3600))` で使えます。openBD に分類があれば `Book.ccode`（日本図書コードの C コード、先頭の C は付けない）と `Book.ndc` に入ります。`decode_ccode()` / `Book.ccode_info` は C コードを販売対象・発行形態・内容（大分類・中分類）のラベルに変換します。表は日本図書コード管理センター『利用の手引き 2025年版』p.24 の分類記号一覧表に準拠し、空欄（リザーブ）の中分類は `detail` が空になります。C コードは出版者が選ぶ棚分けの目安で、図書館の分類ではありません。`ndc_class()` / `Book.ndc_info` は NDC 分類記号の 1 桁目、つまり第1次区分（類目）の 10 区分だけを付けます（0 総記、1 哲学、2 歴史、3 社会科学、4 自然科学、5 技術、6 産業、7 芸術、8 言語、9 文学。日本図書館協会の公開ページの表記）。`913.6`、全角数字、`NDC10:` などの前置きを受け付けます。NDC の分類表は日本図書館協会の著作物なので、綱目以下は同梱しません。ISBN がなく JP番号・NDLBibID・NCID のどれかがあるときは `lookup_id(jpno=…)`（または `ndl_bibid=` / `ncid=`。一つだけ）です。NDL SRU または CiNii Books を引き、`lookup()` と同じ `Book` を返します。コマンドラインは `hondana lookup --jpno 90035836`。識別子もなく書名や著者だけで探すときは `search()` です。既定では国立国会図書館と Open Library を引き、結果を `fold()` で並べます。
 
 典拠形の著者名（`夏目,漱石,1867-1916`、一つの文字列に複数人）は人ごとに分け、生没年を除きます（`parse_names()`）。ソースが役割を示していれば `Book.contributors` に（名前, 役割）を持ち、訳者・編者・監修者・画家は著者ではなくそれぞれの項目に書き出します。ソースが返す読みは `Book.title_reading` / `author_reading` に入り、`Book.sort_key()` で五十音順に並べられます（読みの推測はしません）。ほかに `series` / `volume` / `edition`、月までの `issued`（`2003-06`）、JP番号・NDLBibID・NCID（`jpno` / `ndl_bibid` / `ncid`。JSON と表のみ。三つの文献形式には標準の項目がありません）。
 

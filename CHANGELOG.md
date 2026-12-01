@@ -16,6 +16,13 @@
   (both `ja`); `loads()` reads them back. pandoc's citeproc only title-cases
   titles whose language is English or unset, so English titles in a mixed
   list stay styled right.
+- **Lookup without an ISBN.** `lookup_id(jpno=… | ndl_bibid=… | ncid=…)`
+  (exactly one) looks a book up by JP番号 or NDLBibID through NDL SRU, or
+  by NCID through CiNii Books, and returns the same `Book` as `lookup()`.
+  The citation key falls back to `jpno…` / `ncid…` / `ndl…` when there is
+  no ISBN. CLI: `hondana lookup --jpno 90035836` (also `--ndl-bibid`,
+  `--ncid`); do not mix these with ISBNs. Same optional
+  `HONDANA_CINII_APPID` as the ISBN source.
 
 
 ### Fixed

@@ -5,7 +5,8 @@ CiNii Books is available as an optional extra source (``order=(..., "cinii")``).
 Each source is tried on its own; one timing out never skips the rest.
 ``lookup(..., merge=True)`` queries every source and fills missing fields;
 ``lookup()`` (even without ``merge``) asks NDL once more when the first
-source has no contributor roles; ``lookup_many()`` batches ISBNs with an optional ``rate`` limit.
+source has no contributor roles; ``lookup_id()`` looks a book up by JP番号, NDLBibID or NCID when there is no ISBN.
+``lookup_many()`` batches ISBNs with an optional ``rate`` limit.
 ``search()`` looks up a title or author (no ISBN) via NDL Search and
 Open Library (Japan Search on request: ``sources=(..., "jpsearch")``,
 see :mod:`hondana.jpsearch`), and ranks hits with ``fold()``. No third-party dependencies
@@ -32,7 +33,7 @@ from .isbn import to_isbn13
 from .fold import fold, gojuon_key
 from .names import parse_contributors, parse_names
 
-__all__ = ["Book", "issued_month", "language_tag", "lookup", "lookup_many", "search", "SOURCES", "Fetch", "urllib_fetch", "cached"]
+__all__ = ["Book", "issued_month", "language_tag", "lookup", "lookup_id", "lookup_many", "search", "SOURCES", "Fetch", "urllib_fetch", "cached"]
 
 # fetch(url, params, timeout) -> (status_code, body_text)
 Fetch = Callable[[str, Dict[str, Any], float], Tuple[int, str]]
@@ -716,6 +717,353 @@ def lookup(
     if not found:
         return None
     return _merge_books(found) if merge else None
+
+
+
+# --- lookup by library identifier (no ISBN) ---------------------------------
+
+_JPNO_RE = re.compile(r"^(?:jpn?o[:\s]*)?(\d{7,10})$", re.I)
+_NCID_RE = re.compile(r"\b([A-Z]{2}\d{7}[\dX])\b")
+_NDL_BIB_RE = re.compile(r"(?:I|/bib/)?(\d{6,})$", re.I)
+# NDL holdings records in NDL Search use this itemno prefix + NDLBibID.
+_NDL_ITEMNO_PREFIX = "R100000002-I"
+
+
+def _norm_jpno(value: str) -> str:
+    m = _JPNO_RE.match((value or "").strip())
+    return m.group(1) if m else ""
+
+
+def _norm_ndl_bibid(value: str) -> str:
+    text = (value or "").strip()
+    m = re.search(r"I(\d{6,})\b", text, re.I)
+    if m:
+        return m.group(1)
+    m = re.search(r"(?:/bib/)?(\d{6,})\s*$", text)
+    return m.group(1) if m else ""
+
+
+def _norm_ncid(value: str) -> str:
+    m = _NCID_RE.search((value or "").strip().upper())
+    return m.group(1) if m else ""
+
+
+def _xml_blocks(xml: str, tag: str) -> list[str]:
+    return re.findall(r"<%s(?:\s[^>]*)?>([\s\S]*?)</%s>" % (tag, tag), xml)
+
+
+def _direct_text(block: str) -> str:
+    text = html.unescape((block or "").strip())
+    return text if text and "<" not in text else ""
+
+
+def _xml_value(xml: str, tag: str) -> str:
+    """Direct text of ``tag``, or the first ``rdf:value`` / ``foaf:name`` inside it."""
+    for block in _xml_blocks(xml, tag):
+        direct = _direct_text(block)
+        if direct:
+            return direct
+        for inner in ("rdf:value", "foaf:name"):
+            for child in _xml_blocks(block, inner):
+                text = _direct_text(child)
+                if text:
+                    return text
+    return ""
+
+
+def _xml_nested(xml: str, tag: str, inner: str) -> list[str]:
+    out: list[str] = []
+    for block in _xml_blocks(xml, tag):
+        for child in _xml_blocks(block, inner):
+            text = _direct_text(child)
+            if text:
+                out.append(text)
+    return out
+
+
+def _sru_record_xml(body: str) -> list[str]:
+    """``dcndl:BibResource`` fragments from an SRU searchRetrieve response."""
+    out: list[str] = []
+    for raw in re.findall(r"<recordData>([\s\S]*?)</recordData>", body or ""):
+        rd = html.unescape(raw) if "&lt;" in raw[:80] else raw
+        m = re.search(r"<dcndl:BibResource[\s\S]*?</dcndl:BibResource>", rd)
+        out.append(m.group(0) if m else rd)
+    return out
+
+
+def _sru_ids(xml: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for attrs, value in re.findall(
+        r"<dcterms:identifier([^>]*)>([^<]*)</dcterms:identifier>", xml
+    ):
+        value = html.unescape(value).strip()
+        if not value:
+            continue
+        if "JPNO" in attrs and "jpno" not in out:
+            out["jpno"] = value
+        elif "NDLBibID" in attrs and "ndl_bibid" not in out:
+            out["ndl_bibid"] = value
+        elif "NIIBibID" in attrs and "ncid" not in out:
+            out["ncid"] = value
+        elif "ISBN" in attrs and "isbn" not in out:
+            isbn = to_isbn13(value, strict=True)
+            if isbn:
+                out["isbn"] = isbn
+    return out
+
+
+def _book_from_dcndl(xml: str) -> Optional[Book]:
+    """Build a Book from one NDL SRU ``dcndl:BibResource``."""
+    title = _xml_value(xml, "dcterms:title") or _xml_value(xml, "dc:title")
+    if not title:
+        return None
+    names = _xml_nested(xml, "dcterms:creator", "foaf:name")
+    author = "; ".join(names) if names else _xml_value(xml, "dc:creator")
+    pubs = _xml_nested(xml, "dcterms:publisher", "foaf:name")
+    publisher = "、".join(pubs) if pubs else _xml_value(xml, "dcterms:publisher")
+    issued_raw = _xml_value(xml, "dcterms:date") or _xml_value(xml, "dcterms:issued")
+    year = (re.search(r"\d{4}", issued_raw) or [""])[0] if issued_raw else ""
+    title_reading = ""
+    for block in _xml_blocks(xml, "dc:title"):
+        for child in _xml_blocks(block, "dcndl:transcription"):
+            title_reading = _clean_reading(_direct_text(child))
+            if title_reading:
+                break
+        if title_reading:
+            break
+    author_reading = _clean_reading("; ".join(_xml_nested(xml, "dcterms:creator", "dcndl:transcription")))
+    # 責任表示 in dc:creator, authority names kept when the counts match.
+    statement = _xml_value(xml, "dc:creator")
+    contributors: list[tuple[str, str]] = []
+    if statement:
+        stated = parse_contributors(statement.replace(",", "、"))
+        creators = [n for c in author.split("; ") for n in parse_names(c)[:1]]
+        if creators and len(creators) == len(stated):
+            contributors = [(str(n), c.role) for n, c in zip(creators, stated)]
+        elif stated:
+            contributors = [(str(c.name), c.role) for c in stated]
+    ids = _sru_ids(xml)
+    return Book(
+        ids.get("isbn", ""),
+        title,
+        author,
+        publisher,
+        year,
+        "",
+        "NDL",
+        contributors=contributors,
+        title_reading=title_reading,
+        author_reading=author_reading,
+        series=_xml_value(xml, "dcndl:seriesTitle"),
+        volume=_xml_value(xml, "dcndl:volume"),
+        edition=_xml_value(xml, "dcndl:edition"),
+        issued=issued_month(issued_raw),
+        language=_ndl_language(xml),
+        jpno=ids.get("jpno", ""),
+        ndl_bibid=ids.get("ndl_bibid", ""),
+        ncid=ids.get("ncid", ""),
+    )
+
+
+def _sru_search(query: str, fetch: Fetch, timeout: float = 15, limit: int = 1) -> tuple[Optional[str], list[Book]]:
+    params: dict[str, Any] = {
+        "operation": "searchRetrieve",
+        "version": "1.2",
+        "recordSchema": "dcndl",
+        "recordPacking": "xml",
+        "onlyBib": "true",
+        "maximumRecords": max(1, min(int(limit), 10)),
+        "query": query,
+    }
+    st, body = fetch("https://ndlsearch.ndl.go.jp/api/sru", params, timeout)
+    if st != 200 or not body:
+        return (body if st == 200 else None), []
+    books = []
+    for rec in _sru_record_xml(body):
+        b = _book_from_dcndl(rec)
+        if b:
+            books.append(b)
+        if len(books) >= limit:
+            break
+    return body, books
+
+
+def _cinii_ncid_book(item: dict[str, Any]) -> Optional[Book]:
+    """Book from a CiNii Books NCID JSON-LD record (``/ncid/….json`` or OpenSearch item)."""
+    def values(v: Any, lang: Optional[str] = None) -> list[str]:
+        out: list[str] = []
+        for x in _as_list(v):
+            if isinstance(x, dict):
+                if lang is not None and str(x.get("@language") or "") != lang:
+                    continue
+                if lang is None and x.get("@language"):
+                    continue
+                text = str(x.get("@value") or x.get("dc:title") or x.get("@id") or "").strip()
+            else:
+                if lang is not None:
+                    continue
+                text = str(x or "").strip()
+            if text:
+                out.append(text)
+        return out
+
+    title = (values(item.get("dc:title") or item.get("title")) or [""])[0]
+    if not title:
+        return None
+    # ja-hrkt reading sitting beside the title in dc:title
+    readings = values(item.get("dc:title"), lang="ja-hrkt")
+    isbn = ""
+    for part in _as_list(item.get("dcterms:hasPart")):
+        ident = _first(part.get("@id") if isinstance(part, dict) else part)
+        m = re.search(r"isbn[:-]?(\d[\d\- ]{8,})", ident, re.I)
+        if m:
+            isbn = to_isbn13(m.group(1), strict=True) or ""
+            if isbn:
+                break
+    series = ""
+    for part in _as_list(item.get("dcterms:isPartOf")):
+        raw = ""
+        if isinstance(part, dict):
+            raw = _first(part.get("dc:title"))
+        if raw:
+            series = raw.split(",")[0].strip() or raw
+            break
+    date = _first(item.get("prism:publicationDate")) or _first(item.get("dc:date"))
+    ncid = _first(item.get("cinii:ncid")) or _cinii_ncid(item)
+    return Book(
+        isbn,
+        title,
+        _first(item.get("dc:creator")),
+        "、".join(values(item.get("dc:publisher"))) or _first(item.get("dc:publisher")),
+        (re.search(r"\d{4}", date) or [""])[0] if date else "",
+        "",
+        "CiNii Books",
+        title_reading=_clean_reading("; ".join(readings)),
+        series=series,
+        edition=_first(item.get("prism:edition")),
+        issued=issued_month(date),
+        language=language_tag(_first(item.get("dc:language"))),
+        ncid=ncid,
+        contributors=[(str(c.name), c.role) for c in parse_contributors(_first(item.get("dc:creator")))],
+    )
+
+
+def _cinii_by_ncid(ncid: str, fetch: Fetch, timeout: float = 10) -> tuple[Optional[str], Optional[Book]]:
+    params: dict[str, Any] = {}
+    appid = os.environ.get("HONDANA_CINII_APPID", "")
+    if appid:
+        params["appid"] = appid
+    # The record URL is the richest form; OpenSearch is the fallback
+    # (same appid convention as the ISBN source).
+    st, body = fetch("https://ci.nii.ac.jp/ncid/%s.json" % ncid, params, timeout)
+    if st == 200 and body:
+        data = json.loads(body or "{}")
+        nodes = data.get("@graph") or [data]
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            # skip the wrapper that only points at the entity
+            if not (node.get("dc:title") or node.get("title")):
+                continue
+            b = _cinii_ncid_book(node)
+            if b:
+                return body, b
+    st, body = fetch(
+        "https://ci.nii.ac.jp/books/opensearch/search",
+        {**params, "ncid": ncid, "format": "json", "count": 1},
+        timeout,
+    )
+    if st != 200 or not body:
+        return body if st == 200 else None, None
+    items = ((json.loads(body or "{}").get("@graph") or [{}])[0].get("items") or [])
+    if not items:
+        return body, None
+    return body, _cinii_ncid_book(items[0])
+
+
+def lookup_id(
+    *,
+    jpno: str = "",
+    ndl_bibid: str = "",
+    ncid: str = "",
+    fetch: Fetch = urllib_fetch,
+    on_error: Optional[Callable[[str, BaseException], None]] = None,
+    timeouts: Optional["dict[str, float]"] = None,
+    raw: bool = False,
+) -> Optional[Book]:
+    """Look a book up by JP番号, NDLBibID or NCID (exactly one of them).
+
+    Pre-1981 Japanese books often have no ISBN; NDL SRU answers
+    ``jpno="90035836"`` and ``itemno="R100000002-I…"`` (an NDLBibID),
+    and CiNii Books answers an NCID. The result is the same ``Book`` as
+    :func:`lookup`, with identifiers and, when the source sends them, an
+    ISBN, language, series and readings filled in.
+
+    ``timeouts`` may override ``"ndl"`` (default 15) or ``"cinii"`` (10).
+    ``raw=True`` keeps the source body on ``Book.raw``. A missing or
+    unknown identifier returns ``None``. CiNii's application-ID request
+    is the same as the ISBN source: set ``HONDANA_CINII_APPID`` to send one.
+    """
+    kind, value = "", ""
+    if jpno or ndl_bibid or ncid:
+        present = [(k, v) for k, v in (("jpno", jpno), ("ndl_bibid", ndl_bibid), ("ncid", ncid)) if (v or "").strip()]
+        if len(present) != 1:
+            raise ValueError("lookup_id needs exactly one of jpno, ndl_bibid, ncid")
+        kind, value = present[0]
+    else:
+        raise ValueError("lookup_id needs exactly one of jpno, ndl_bibid, ncid")
+
+    if kind == "jpno":
+        ident = _norm_jpno(value)
+        if not ident:
+            return None
+        ndl_timeout = (timeouts or {}).get("ndl", 15)
+        try:
+            body, books = _sru_search(f"jpno={ident}", fetch, ndl_timeout)
+        except Exception as e:
+            if on_error:
+                on_error("ndl", e)
+            return None
+        b = books[0] if books else None
+        if b and raw and body is not None:
+            b.raw = body
+        return b
+
+    if kind == "ndl_bibid":
+        ident = _norm_ndl_bibid(value)
+        if not ident:
+            return None
+        ndl_timeout = (timeouts or {}).get("ndl", 15)
+        queries = [f"itemno={_NDL_ITEMNO_PREFIX}{ident}"]
+        # A bare anywhere search is the fallback when the record is not
+        # in the NDL holdings prefix; we then keep only an exact NDLBibID match.
+        try:
+            body, books = _sru_search(queries[0], fetch, ndl_timeout, limit=1)
+            if not books:
+                body, books = _sru_search(f"anywhere={ident}", fetch, ndl_timeout, limit=10)
+                books = [x for x in books if x.ndl_bibid == ident]
+        except Exception as e:
+            if on_error:
+                on_error("ndl", e)
+            return None
+        b = books[0] if books else None
+        if b and raw and body is not None:
+            b.raw = body
+        return b
+
+    ident = _norm_ncid(value)
+    if not ident:
+        return None
+    cinii_timeout = (timeouts or {}).get("cinii", 10)
+    try:
+        body, b = _cinii_by_ncid(ident, fetch, cinii_timeout)
+    except Exception as e:
+        if on_error:
+            on_error("cinii", e)
+        return None
+    if b and raw and body is not None:
+        b.raw = body
+    return b
 
 
 def lookup_many(

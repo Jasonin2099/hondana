@@ -70,10 +70,16 @@ def _isbn(book: Book) -> str:
 
 
 def citation_key(book: Book) -> str:
-    """ASCII-safe, unique-enough key: ``isbn`` plus the 13 digits, or a fallback."""
+    """ASCII-safe, unique-enough key: ``isbn`` plus the 13 digits, or a library id."""
     digits = re.sub(r"\D", "", book.isbn or "")
     if digits:
         return "isbn" + digits
+    if book.jpno:
+        return "jpno" + re.sub(r"\D", "", book.jpno)
+    if book.ncid:
+        return "ncid" + re.sub(r"[^A-Za-z0-9]", "", book.ncid)
+    if book.ndl_bibid:
+        return "ndl" + re.sub(r"\D", "", book.ndl_bibid)
     slug = re.sub(r"[^A-Za-z0-9]+", "", (book.title or "book"))[:24] or "book"
     return slug + (_year(book) or "")
 
