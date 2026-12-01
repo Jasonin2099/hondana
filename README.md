@@ -37,7 +37,7 @@ book = lookup("9784003101018")                 # 走网络；查不到返回 Non
 book = lookup("9784003101018", merge=True)     # 多源合并，缺字段由后面的源补上
 books = lookup_many(["978…", "978…"], rate=0.5)  # 批量查询，rate=每次间隔秒数
 print(book.title, book.source, book.ccode, book.ndc)  # ccode / ndc 来自 openBD，没有则为空
-print(book.ccode_info, book.ndc_info, book.cover)  # C 代码解码（to_dict() 里是 ccode_labels）；NDC 大类（to_dict() 里是 ndc_class）；cover 是 openBD 等返回的封面 URL，不下载图片
+print(book.ccode_info, book.ndc_info, book.cover)  # C 代码解码（to_dict() 里是 ccode_labels）；NDC 大类（to_dict() 里是 ndc_class）；cover 是来源给出的封面 URL（openBD / Google Books / Open Library），可能为空，不下载图片
 hits = search("吾輩は猫である")                  # 不靠 ISBN：NDL Search 与 Open Library，用 fold() 排序
 print(to_bibtex(book))   # 也可 to_ris(book)、to_csl(book)，或 book.to_bibtex()
 books = loads(open("list.bib", encoding="utf-8").read())  # 读回 hondana 自己导出的 BibTeX / RIS / CSL-JSON（自动判断格式；含许可和出典（若有），不是通用解析器）
@@ -82,6 +82,8 @@ python -m hondana convert list.ris --to bibtex   # 读回导出的 BibTeX / RIS 
 ## ISBN 查询
 
 `lookup()` 每个来源各自 try，一个超时不会连累后面。`merge=True` 会查完 `order` 里的每个源，按字段取第一个非空值并拼接 `source`（如 `openBD+NDL`）。默认查询时，若首选来源（通常是 openBD）没有角色信息，会再向 NDL 请求一次只补角色（例如把《リーダブルコード》的角征典标成译者）；NDL 失败则保留原来的结果。`order` 里不含 `"ndl"` 时不会多这一次请求。`lookup_many()` 按输入顺序批量查询，`rate` 控制两次之间的最短间隔秒数。想换 HTTP 库、加缓存或写测试，传一个自己的 `fetch(url, params, timeout) -> (status, text)` 进去就行。要简单的内存缓存可以用 `lookup(isbn, fetch=cached(ttl=3600))`。CiNii Books 是可选来源，默认不查，用 `order=(..., "cinii")` 打开（可设 `HONDANA_CINII_APPID`）。openBD 若带了分类信息，会填入 `Book.ccode`（日本图书 C 代码，不含前导 C）和 `Book.ndc`。`decode_ccode()` / `Book.ccode_info` 把 C 代码解成 販売対象 / 発行形態 / 内容（大分类、中分类）标签，表格依据日本图书代码管理中心《利用の手引き 2025年版》第 24 页的分类记号一览表；表里空白（保留）的中分类，`detail` 为空。C 代码是出版社自选的上架参考，不是图书馆分类。`ndc_class()` / `Book.ndc_info` 只给出 NDC 分类号第一位对应的十个大类（第1次区分：0 総記、1 哲学、2 歴史、3 社会科学、4 自然科学、5 技術、6 産業、7 芸術、8 言語、9 文学，依据日本图书馆协会公开的说明页），接受 `913.6`、全角数字和 `NDC10:` 之类的前缀；NDC 细目表的著作权属于日本图书馆协会，所以不收录二位以下的类目。没有 ISBN、只有 JP番号 / NDLBibID / NCID 时用 `lookup_id(jpno=…)`（或 `ndl_bibid=` / `ncid=`，三者只给一个），走 NDL SRU 或 CiNii Books，返回同一套 `Book`；命令行是 `hondana lookup --jpno 90035836`。没有标识符、只有书名或作者时用 `search()`，默认查国立国会图书馆和 Open Library，结果用 `fold()` 排序。
+
+`Book.cover` 只保存来源给出的封面 URL，hondana 不会下载图片。目前能填这个字段的来源是 openBD、Google Books 和 Open Library。openBD 自 2023 年起封面少了很多；NDL Search 的封面 API 已于 2026-03-31 结束，hondana 从未使用过它。没有封面不是错误，字段为空即可。
 
 图书馆的规范名形式（`夏目,漱石,1867-1916`、一个字符串里多人）会被拆成人名并去掉生卒年（`parse_names()`）；来源给出职责时 `Book.contributors` 保存（名字, 职责）对，译者、编者、监修、插画分别导出到各自字段而不是作者。来源本身带的读音在 `Book.title_reading` / `author_reading`，`Book.sort_key()` 按五十音排序（不自动生成读音）。另有 `series` / `volume` / `edition`、精确到月的 `issued`（`2003-06`），以及 JP番号、NDLBibID、NCID（`jpno` / `ndl_bibid` / `ncid`，只出现在 JSON 和表格里，三种文献格式没有对应的标准字段）。
 

@@ -25,6 +25,15 @@
   `HONDANA_CINII_APPID` as the ISBN source.
 
 
+### Docs
+
+- **Cover images.** The READMEs (zh/ja/en) now say which sources can fill
+  `Book.cover` (openBD, Google Books, Open Library), that openBD covers
+  have been sparse since 2023, that NDL Search ended its cover API on
+  2026-03-31 (hondana never used it), and that a missing cover is not
+  an error.
+
+
 ### Fixed
 
 - `requires-python` said `>=3.8` since 0.3.0, but `import hondana` fails on
