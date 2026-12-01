@@ -21,11 +21,23 @@ OPENBD = [{
             {"ContributorRole": [], "PersonName": {"content": "松岡, 佑子", "collationkey": "マツオカ, ユウコ"}},
         ]}},
 }]
-NDL = (200, """<rss><item><title>吾輩は猫である</title>
-<dcndl:titleTranscription>ワガハイ ワ ネコ デ アル</dcndl:titleTranscription>
-<dc:creator>夏目, 漱石, 1867-1916</dc:creator>
-<dcndl:creatorTranscription>ナツメ, ソウセキ, 1867-1916</dcndl:creatorTranscription>
-<dc:publisher>岩波書店</dc:publisher></item></rss>""")
+def _sru(*bibs):
+    recs = "".join("<record><recordData>%s</recordData></record>" % b for b in bibs)
+    return (200, "<searchRetrieveResponse><records>%s</records></searchRetrieveResponse>" % recs)
+
+
+NDL = _sru("""<dcndl:BibResource>
+  <dcterms:title>吾輩は猫である</dcterms:title>
+  <dc:title><rdf:Description>
+    <rdf:value>吾輩は猫である</rdf:value>
+    <dcndl:transcription>ワガハイ ワ ネコ デ アル</dcndl:transcription>
+  </rdf:Description></dc:title>
+  <dcterms:creator><foaf:Agent>
+    <foaf:name>夏目, 漱石, 1867-1916</foaf:name>
+    <dcndl:transcription>ナツメ, ソウセキ, 1867-1916</dcndl:transcription>
+  </foaf:Agent></dcterms:creator>
+  <dcterms:publisher><foaf:Agent><foaf:name>岩波書店</foaf:name></foaf:Agent></dcterms:publisher>
+</dcndl:BibResource>""")
 
 
 def test_openbd_readings():

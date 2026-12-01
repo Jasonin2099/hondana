@@ -70,12 +70,23 @@ def test_csl_family_given_for_cjk_and_western():
     ]
 
 
-NDL_TWO = (200, """<rss><item><title>ハリー・ポッターと賢者の石</title>
-<dc:creator>Rowling, J. K, 1965-</dc:creator>
-<dc:creator>松岡, 佑子</dc:creator>
-<dc:publisher>静山社</dc:publisher><dcterms:issued>1999.12</dcterms:issued></item></rss>""")
-NDL_SLASH = (200, """<rss><item><title>ONE PIECE</title>
-<dc:creator>尾田/栄一郎</dc:creator><dc:publisher>集英社</dc:publisher></item></rss>""")
+def _sru(*bibs):
+    recs = "".join("<record><recordData>%s</recordData></record>" % b for b in bibs)
+    return (200, "<searchRetrieveResponse><records>%s</records></searchRetrieveResponse>" % recs)
+
+
+NDL_TWO = _sru("""<dcndl:BibResource>
+  <dcterms:title>ハリー・ポッターと賢者の石</dcterms:title>
+  <dcterms:creator><foaf:Agent><foaf:name>Rowling, J. K, 1965-</foaf:name></foaf:Agent></dcterms:creator>
+  <dcterms:creator><foaf:Agent><foaf:name>松岡, 佑子</foaf:name></foaf:Agent></dcterms:creator>
+  <dcterms:publisher><foaf:Agent><foaf:name>静山社</foaf:name></foaf:Agent></dcterms:publisher>
+  <dcterms:date>1999.12</dcterms:date>
+</dcndl:BibResource>""")
+NDL_SLASH = _sru("""<dcndl:BibResource>
+  <dcterms:title>ONE PIECE</dcterms:title>
+  <dcterms:creator><foaf:Agent><foaf:name>尾田/栄一郎</foaf:name></foaf:Agent></dcterms:creator>
+  <dcterms:publisher><foaf:Agent><foaf:name>集英社</foaf:name></foaf:Agent></dcterms:publisher>
+</dcndl:BibResource>""")
 
 
 def _only_ndl(resp):

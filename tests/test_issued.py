@@ -28,16 +28,27 @@ def _only(host, resp):
     return lambda url, params, timeout: resp if host in url else (404, "")
 
 
+def _sru(*bibs):
+    recs = "".join("<record><recordData>%s</recordData></record>" % b for b in bibs)
+    return (200, "<searchRetrieveResponse><records>%s</records></searchRetrieveResponse>" % recs)
+
+
 def test_openbd_and_ndl_issued():
     obd = (200, json.dumps([{"summary": {"title": "吾輩は猫である", "pubdate": "200306"}}]))
     assert lookup("9784101010014", fetch=_only("openbd", obd), order=("openbd",)).issued == "2003-06"
-    ndl = (200, "<rss><item><title>吾輩は猫である</title><dcterms:issued>2003.6</dcterms:issued></item></rss>")
+    ndl = _sru("""<dcndl:BibResource>
+      <dcterms:title>吾輩は猫である</dcterms:title>
+      <dcterms:date>2003.6</dcterms:date>
+    </dcndl:BibResource>""")
     b = lookup("9784101010014", fetch=_only("ndl", ndl), order=("ndl",))
     assert (b.year, b.issued) == ("2003", "2003-06")
 
 
 def test_year_only_source_has_no_issued():
-    ndl = (200, "<rss><item><title>x</title><dcterms:issued>1990</dcterms:issued></item></rss>")
+    ndl = _sru("""<dcndl:BibResource>
+      <dcterms:title>x</dcterms:title>
+      <dcterms:issued>1990</dcterms:issued>
+    </dcndl:BibResource>""")
     b = lookup("9784003101018", fetch=_only("ndl", ndl), order=("ndl",))
     assert b.issued == "" and "issued" not in b.to_dict()
 

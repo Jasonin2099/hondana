@@ -10,14 +10,23 @@ def _only(host, resp):
     return lambda url, params, timeout: resp if host in url else (404, "")
 
 
-NDL = (200, """<rss><item><title>吾輩は猫である</title>
-<dc:creator>夏目, 漱石, 1867-1916</dc:creator>
-<dcndl:edition>改版</dcndl:edition>
-<dcndl:seriesTitle>岩波文庫</dcndl:seriesTitle>
-<dc:publisher>岩波書店</dc:publisher></item></rss>""")
-NDL_VOL = (200, """<rss><item><title>ONE PIECE</title>
-<dcndl:volume>巻一</dcndl:volume>
-<dcndl:seriesTitle>ジャンプ・コミックス</dcndl:seriesTitle></item></rss>""")
+def _sru(*bibs):
+    recs = "".join("<record><recordData>%s</recordData></record>" % b for b in bibs)
+    return (200, "<searchRetrieveResponse><records>%s</records></searchRetrieveResponse>" % recs)
+
+
+NDL = _sru("""<dcndl:BibResource>
+  <dcterms:title>吾輩は猫である</dcterms:title>
+  <dcterms:creator><foaf:Agent><foaf:name>夏目, 漱石, 1867-1916</foaf:name></foaf:Agent></dcterms:creator>
+  <dcndl:edition>改版</dcndl:edition>
+  <dcndl:seriesTitle><rdf:Description><rdf:value>岩波文庫</rdf:value></rdf:Description></dcndl:seriesTitle>
+  <dcterms:publisher><foaf:Agent><foaf:name>岩波書店</foaf:name></foaf:Agent></dcterms:publisher>
+</dcndl:BibResource>""")
+NDL_VOL = _sru("""<dcndl:BibResource>
+  <dcterms:title>ONE PIECE</dcterms:title>
+  <dcndl:volume>巻一</dcndl:volume>
+  <dcndl:seriesTitle><rdf:Description><rdf:value>ジャンプ・コミックス</rdf:value></rdf:Description></dcndl:seriesTitle>
+</dcndl:BibResource>""")
 
 
 def test_ndl_series_and_edition():

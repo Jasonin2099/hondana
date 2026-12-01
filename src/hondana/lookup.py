@@ -5,7 +5,9 @@ CiNii Books is available as an optional extra source (``order=(..., "cinii")``).
 Each source is tried on its own; one timing out never skips the rest.
 ``lookup(..., merge=True)`` queries every source and fills missing fields;
 ``lookup()`` (even without ``merge``) asks NDL once more when the first
-source has no contributor roles; ``lookup_id()`` looks a book up by JP番号, NDLBibID or NCID when there is no ISBN.
+source has no contributor roles. ISBN lookups at NDL use SRU (so the
+book's language is filled in); title search still uses OpenSearch.
+``lookup_id()`` looks a book up by JP番号, NDLBibID or NCID when there is no ISBN.
 ``lookup_many()`` batches ISBNs with an optional ``rate`` limit.
 ``search()`` looks up a title or author (no ISBN) via NDL Search and
 Open Library (Japan Search on request: ``sources=(..., "jpsearch")``,
@@ -428,26 +430,27 @@ def _openbd_contributors(payload: "dict[str, Any]") -> "list[tuple[str, str]]":
 
 
 def _ndl(isbn: str, fetch: Fetch) -> Optional[Book]:
-    st, body = fetch("https://ndlsearch.ndl.go.jp/api/opensearch", {"isbn": isbn, "cnt": 1}, 15)
-    if st != 200 or "<item>" not in body:
-        return None
-    it = body.split("<item>", 1)[1]
+    """Look an ISBN up through NDL SRU (dcndl, onlyBib).
 
-    def g(tag: str) -> str:
-        m = re.search(r"<%s[^>]*>([^<]+)</%s>" % (tag, tag), it)
-        return html.unescape(m.group(1)).strip() if m else ""
-
-    title = g("title")
-    if not title:
+    OpenSearch usually omits the book's ``dcterms:language`` (its RSS
+    ``<language>`` is the feed language, not the book). SRU includes it.
+    Title search still uses OpenSearch; see ``_ndl_search``. The ISBN the
+    caller asked for is kept even when the record only lists an ISBN-10.
+    """
+    _body, books = _sru_search(f"isbn={isbn}", fetch, 15, limit=5)
+    matched = [b for b in books if not b.isbn or b.isbn == isbn]
+    chosen = next((b for b in matched if b.language), None) or (matched[0] if matched else None)
+    if chosen is None:
         return None
-    year = (re.search(r"\d{4}", g("dcterms:issued")) or [""])[0] if g("dcterms:issued") else ""
-    return Book(
-        isbn, title, _ndl_creators(it), g("dc:publisher"), year, "", "NDL",
-        contributors=_ndl_contributors(it), title_reading=g("dcndl:titleTranscription"),
-        author_reading=_ndl_author_reading(it),
-        series=g("dcndl:seriesTitle"), volume=g("dcndl:volume"), edition=g("dcndl:edition"),
-        issued=issued_month(g("dcterms:issued")), language=_ndl_language(it), **_ndl_ids(it),
-    )
+    chosen.isbn = isbn
+    return chosen
+
+def _ndl_slash_name(name: str) -> str:
+    """``尾田/栄一郎`` (family/given, used by some libraries) becomes ``尾田, 栄一郎``."""
+    parts = name.split("/")
+    if len(parts) == 2 and all(p.strip() for p in parts) and "," not in name:
+        return f"{parts[0].strip()}, {parts[1].strip()}"
+    return name
 
 
 def _ndl_creators(item: str) -> str:
@@ -458,10 +461,7 @@ def _ndl_creators(item: str) -> str:
     """
     out = []
     for m in re.finditer(r"<dc:creator[^>]*>([^<]+)</dc:creator>", item):
-        name = html.unescape(m.group(1)).strip()
-        parts = name.split("/")
-        if len(parts) == 2 and all(p.strip() for p in parts) and "," not in name:
-            name = f"{parts[0].strip()}, {parts[1].strip()}"
+        name = _ndl_slash_name(html.unescape(m.group(1)).strip())
         if name:
             out.append(name)
     return "; ".join(out)
@@ -817,7 +817,7 @@ def _book_from_dcndl(xml: str) -> Optional[Book]:
     title = _xml_value(xml, "dcterms:title") or _xml_value(xml, "dc:title")
     if not title:
         return None
-    names = _xml_nested(xml, "dcterms:creator", "foaf:name")
+    names = [_ndl_slash_name(n) for n in _xml_nested(xml, "dcterms:creator", "foaf:name")]
     author = "; ".join(names) if names else _xml_value(xml, "dc:creator")
     pubs = _xml_nested(xml, "dcterms:publisher", "foaf:name")
     publisher = "、".join(pubs) if pubs else _xml_value(xml, "dcterms:publisher")
