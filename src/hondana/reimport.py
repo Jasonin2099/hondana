@@ -17,19 +17,20 @@ What is understood:
   bare numbers (and the month macros ``jan`` … ``dec``); ``author`` split on ``and`` (likewise ``editor``,
   ``translator``, ``illustrator``, ``editora``); ``series``, ``volume``,
   ``edition``; ``month`` (or a biblatex ``date``); ``yomi`` (author
-  reading, pBibTeX) and biblatex ``sortname`` / ``sorttitle``; the escapes ``to_bibtex`` writes
+  reading, pBibTeX) and biblatex ``sortname`` / ``sorttitle``; ``langid``
+  (or ``language``); the escapes ``to_bibtex`` writes
   are undone and remaining case-protecting braces dropped; ``copyright`` is
   the metadata licence, ``note`` the credit line.
 * RIS: ``TY`` … ``ER`` records; ``TI``/``T1``, ``AU``/``A1``, ``A2``/``ED``
   (editor), ``A4`` (translator), ``T2``/``T3`` (series), ``VL``, ``ET``, ``PB``,
   ``PY``/``Y1``/``DA`` (year taken from the first four digits, month from
-  ``DA`` ``YYYY/MM``), ``SN``;
+  ``DA`` ``YYYY/MM``), ``SN``, ``LA`` (language);
   ``N1`` is the credit line, except a line ``Licence:`` / ``License:`` which
   is the metadata licence.
 * CSL-JSON: one item or an array; ``title``, ``author`` (``literal`` or
   ``family`` + ``given``) and the other name roles hondana writes,
   ``collection-title``, ``volume``, ``edition``, ``publisher``, ``issued``
-  (``date-parts``, ``raw`` or ``literal``), ``ISBN``; ``license`` (or ``licence``) is the metadata
+  (``date-parts``, ``raw`` or ``literal``), ``ISBN``, ``language``; ``license`` (or ``licence``) is the metadata
   licence, ``note`` the credit line.
 
 People with another role than author go to ``Book.contributors``.
@@ -78,6 +79,11 @@ _BIBTEX_UNESCAPE = (
     (r"\#", "#"),
     (r"\_", "_"),
 )
+
+
+def _language(value: str) -> str:
+    from .lookup import language_tag
+    return language_tag(value)
 
 
 def _isbn(value: str) -> str:
@@ -138,6 +144,7 @@ def _book(
     month: str = "",
     title_reading: str = "",
     author_reading: str = "",
+    language: str = "",
 ) -> Book:
     authors = [a.strip() for a in authors if a.strip()]
     others = [(n.strip(), r) for n, r in (others or []) if n.strip()]
@@ -153,6 +160,7 @@ def _book(
         issued=_issued(_year(year), month),
         title_reading=(title_reading or "").strip(),
         author_reading=(author_reading or "").strip(),
+        language=_language(language),
         source=fmt,
         series=(series or "").strip(),
         volume=(volume or "").strip(),
@@ -252,6 +260,7 @@ def from_bibtex(text: str) -> List[Book]:
             fields.get("month", "") or _date_month(fields.get("date", "")),
             fields.get("sorttitle", ""),
             _bibtex_reading_list(fields.get("sortname", "") or fields.get("yomi", "")),
+            fields.get("langid", "") or fields.get("language", ""),
         ))
     return books
 
@@ -308,6 +317,7 @@ def _ris_book(rec: Dict[str, List[str]]) -> Book:
         "ris", first("TI", "T1"), authors, first("PB"), first("PY", "Y1", "DA"), first("SN"),
         licence, attribution, others, first("T2", "T3"), first("VL"), first("ET"),
         _ris_month(first("DA")) or _ris_month(first("PY", "Y1")),
+        "", "", first("LA"),
     )
 
 
@@ -358,6 +368,7 @@ def from_csl(data: Any) -> List[Book]:
             str(item.get("note") or ""), others,
             str(item.get("collection-title") or ""), str(item.get("volume") or ""),
             str(item.get("edition") or ""), _csl_month(item.get("issued")),
+            "", "", str(item.get("language") or ""),
         ))
     return books
 

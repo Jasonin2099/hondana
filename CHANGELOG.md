@@ -10,6 +10,13 @@
   existing entries are unchanged. Nothing is guessed. CLI:
   `hondana lookup --format bibtex --readings yomi`. `loads()` reads the
   fields back onto `Book.author_reading` / `title_reading`.
+- **Language.** `Book.language` is a BCP 47 tag (`ja`, `en`, `zh-CN`) from
+  NDL `dcterms:language` (ISO 639-2 `jpn`) and Google Books `language`.
+  Exported as biblatex `langid` (`japanese`), RIS `LA` and CSL `language`
+  (both `ja`); `loads()` reads them back. pandoc's citeproc only title-cases
+  titles whose language is English or unset, so English titles in a mixed
+  list stay styled right.
+
 
 ### Fixed
 

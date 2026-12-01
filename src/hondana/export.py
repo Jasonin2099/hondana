@@ -14,7 +14,7 @@ import re
 from typing import Any, Dict, Iterable, List, Sequence, Union
 
 from .isbn import hyphenate
-from .lookup import Book
+from .lookup import Book, language_tag
 from .names import Name, parse_contributors, parse_names
 
 __all__ = ["to_bibtex", "to_ris", "to_csl", "dumps", "people", "FORMATS", "RIS_LICENCE_PREFIX"]
@@ -128,6 +128,26 @@ def _bibtex_field(name: str, value: str) -> str:
 RIS_LICENCE_PREFIX = "Licence: "
 
 
+
+# biblatex / babel language identifiers for the languages we normalise to.
+_LANGID = {
+    "ja": "japanese", "en": "english", "zh": "chinese", "ko": "korean",
+    "fr": "french", "de": "german", "es": "spanish", "it": "italian",
+    "ru": "russian", "pt": "portuguese", "nl": "dutch", "la": "latin",
+    "el": "greek", "ar": "arabic", "hi": "hindi", "vi": "vietnamese",
+    "th": "thai",
+}
+
+
+def _langid(book: Book) -> str:
+    """biblatex ``langid`` (babel name) from ``Book.language``, or the tag itself."""
+    tag = language_tag(book.language)
+    if not tag:
+        return ""
+    primary = tag.split("-", 1)[0]
+    return _LANGID.get(primary, tag)
+
+
 def _credits(book: Book) -> tuple[str, str]:
     return (book.licence or "").strip(), (book.attribution or "").strip()
 
@@ -189,6 +209,9 @@ def to_bibtex(book: Book, *, readings: str = "") -> str:
     isbn = _isbn(book)
     if isbn:
         fields.append(_bibtex_field("isbn", isbn))
+    langid = _langid(book)
+    if langid:
+        fields.append(_bibtex_field("langid", langid))
     fields.extend(_bibtex_readings(book, readings))
     licence, attribution = _credits(book)
     if licence:
@@ -222,6 +245,9 @@ def to_ris(book: Book) -> str:
     isbn = _isbn(book)
     if isbn:
         lines.append(f"SN  - {isbn}")
+    if book.language:
+        tag = language_tag(book.language) or book.language
+        lines.append(f"LA  - {tag}")
     licence, attribution = _credits(book)
     if attribution:
         for line in attribution.split("\n"):
@@ -253,6 +279,9 @@ def to_csl(book: Book) -> Dict[str, Any]:
     isbn = _isbn(book)
     if isbn:
         item["ISBN"] = isbn
+    if book.language:
+        tag = language_tag(book.language) or book.language
+        item["language"] = tag
     licence, attribution = _credits(book)
     if licence:
         item["license"] = licence

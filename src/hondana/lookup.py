@@ -32,7 +32,7 @@ from .isbn import to_isbn13
 from .fold import fold, gojuon_key
 from .names import parse_contributors, parse_names
 
-__all__ = ["Book", "issued_month", "lookup", "lookup_many", "search", "SOURCES", "Fetch", "urllib_fetch", "cached"]
+__all__ = ["Book", "issued_month", "language_tag", "lookup", "lookup_many", "search", "SOURCES", "Fetch", "urllib_fetch", "cached"]
 
 # fetch(url, params, timeout) -> (status_code, body_text)
 Fetch = Callable[[str, Dict[str, Any], float], Tuple[int, str]]
@@ -136,6 +136,9 @@ class Book:
     jpno: str = ""
     ndl_bibid: str = ""
     ncid: str = ""
+    #: Book language as BCP 47 (``ja``, ``en``, ``zh-CN``). From NDL
+    #: ``dcterms:language`` (ISO 639-2 ``jpn``) or Google Books ``language``.
+    language: str = ""
 
     def __bool__(self) -> bool:
         return bool(self.title)
@@ -162,7 +165,7 @@ class Book:
             if not d[k]:
                 del d[k]
         for k in ("title_reading", "author_reading", "series", "volume", "edition", "issued",
-                  "jpno", "ndl_bibid", "ncid"):
+                  "jpno", "ndl_bibid", "ncid", "language"):
             if not d[k]:
                 del d[k]
         if self.contributors:
@@ -216,6 +219,84 @@ class Book:
 
 
 _ISSUED = re.compile(r"(?<!\d)(\d{4})(?:[.\-/年]\s*(\d{1,2})(?!\d)|(\d{2})(?:\d{2})?(?!\d))")
+
+
+
+# ISO 639-2 (bibliographic and terminological) → BCP 47 primary subtag.
+# Only the codes Japanese book sources actually send, plus a few neighbours.
+_ISO639_2 = {
+    "jpn": "ja", "eng": "en", "chi": "zh", "zho": "zh", "kor": "ko",
+    "fre": "fr", "fra": "fr", "ger": "de", "deu": "de", "spa": "es",
+    "ita": "it", "rus": "ru", "por": "pt", "dut": "nl", "nld": "nl",
+    "lat": "la", "gre": "el", "ell": "el", "ara": "ar", "hin": "hi",
+    "vie": "vi", "tha": "th", "may": "ms", "msa": "ms", "chi": "zh",
+    "tib": "bo", "bod": "bo", "per": "fa", "fas": "fa", "slo": "sk",
+    "slk": "sk", "cze": "cs", "ces": "cs", "wel": "cy", "cym": "cy",
+    "ice": "is", "isl": "is", "chi": "zh", "und": "",
+}
+_LANG_NAMES = {
+    "japanese": "ja", "english": "en", "chinese": "zh", "korean": "ko",
+    "french": "fr", "german": "de", "spanish": "es", "italian": "it",
+    "russian": "ru", "portuguese": "pt", "dutch": "nl", "latin": "la",
+    "greek": "el", "arabic": "ar", "hindi": "hi", "vietnamese": "vi",
+    "thai": "th",
+}
+
+
+def language_tag(text: str) -> str:
+    """Normalise a source language value to a BCP 47 tag, or ``""``.
+
+    NDL sends ISO 639-2 (``jpn``), Google Books ISO 639-1 or a regional
+    tag (``ja``, ``zh-CN``). Names such as ``Japanese`` (RIS / some BibTeX)
+    and babel/polyglossia ids (``japanese``) are accepted too.
+
+    >>> language_tag("jpn")
+    'ja'
+    >>> language_tag("zh-CN")
+    'zh-CN'
+    >>> language_tag("Japanese")
+    'ja'
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return ""
+    token = raw.replace("_", "-")
+    if "/" in token:
+        token = token.rstrip("/").rsplit("/", 1)[-1]
+    token = token.strip().lower()
+    if token in _LANG_NAMES:
+        return _LANG_NAMES[token]
+    if token in _ISO639_2:
+        return _ISO639_2[token]
+    parts = token.split("-")
+    primary = parts[0]
+    if len(primary) == 3 and primary.isalpha():
+        primary = _ISO639_2.get(primary, "")
+        if not primary:
+            return ""
+    elif not (len(primary) == 2 and primary.isalpha()):
+        return ""
+    out = [primary]
+    for sub in parts[1:]:
+        if len(sub) == 2 and sub.isalpha():
+            out.append(sub.upper())      # region: zh-CN
+        elif len(sub) == 4 and sub.isalpha():
+            out.append(sub.title())      # script: zh-Hans
+        else:
+            out.append(sub)
+    return "-".join(out)
+
+
+def _ndl_language(item: str) -> str:
+    """First usable language tag in an NDL item (``dcterms:language`` / ``dc:language``)."""
+    for m in re.finditer(
+        r"<(?:dcterms:language|dc:language)[^>]*>([^<]+)</(?:dcterms:language|dc:language)>",
+        item,
+    ):
+        tag = language_tag(html.unescape(m.group(1)))
+        if tag:
+            return tag
+    return ""
 
 
 def issued_month(text: str) -> str:
@@ -364,7 +445,7 @@ def _ndl(isbn: str, fetch: Fetch) -> Optional[Book]:
         contributors=_ndl_contributors(it), title_reading=g("dcndl:titleTranscription"),
         author_reading=_ndl_author_reading(it),
         series=g("dcndl:seriesTitle"), volume=g("dcndl:volume"), edition=g("dcndl:edition"),
-        issued=issued_month(g("dcterms:issued")), **_ndl_ids(it),
+        issued=issued_month(g("dcterms:issued")), language=_ndl_language(it), **_ndl_ids(it),
     )
 
 
@@ -433,6 +514,7 @@ def _google(isbn: str, fetch: Fetch) -> Optional[Book]:
     return Book(
         isbn, title, "、".join(v.get("authors") or []), v.get("publisher", ""), (v.get("publishedDate") or "")[:4],
         cover, "Google Books", issued=issued_month(v.get("publishedDate") or ""),
+        language=language_tag(str(v.get("language") or "")),
     )
 
 
@@ -486,6 +568,7 @@ def _cinii(isbn: str, fetch: Fetch) -> Optional[Book]:
         isbn, title, _first(it.get("dc:creator")), _first(it.get("dc:publisher")), year, "", "CiNii Books",
         issued=issued_month(_first(it.get("dc:date"))),
         ncid=_cinii_ncid(it),
+        language=language_tag(_first(it.get("dc:language"))),
     )
 
 
@@ -512,7 +595,7 @@ def _recording(fetch: Fetch, sink: "list[str]") -> Fetch:
 
 
 _MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc", "contributors", "title_reading", "author_reading",
-                 "series", "volume", "edition", "issued", "jpno", "ndl_bibid", "ncid")
+                 "series", "volume", "edition", "issued", "jpno", "ndl_bibid", "ncid", "language")
 
 
 def _merge_books(books: "list[Book]") -> Book:
@@ -714,6 +797,7 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
         volume=_xml_tag(item, "dcndl:volume"),
         edition=_xml_tag(item, "dcndl:edition"),
         issued=issued_month(issued),
+        language=_ndl_language(item),
         **_ndl_ids(item),
     )
 
