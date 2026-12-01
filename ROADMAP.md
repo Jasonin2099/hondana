@@ -116,7 +116,7 @@ the order below. A release still needs its own OK. Python 3.9 stays in CI
 already send and help people who cite Japanese books, no new metadata sources.
 Checked against a live NDL SRU response (JP番号 90035836, 吾輩は猫である).
 
-- [ ] **Readings into BibTeX.** Batch 5 keeps `title_reading` /
+- [x] **Readings into BibTeX.** Batch 5 keeps `title_reading` /
       `author_reading` but no export uses them. pBibTeX styles such as
       jplain sort Japanese entries by a `yomi` field, biblatex by `sortname`
       / `sorttitle`. Opt-in `to_bibtex(..., readings="yomi"|"biblatex")`,

@@ -228,6 +228,13 @@ def _add_jp_flags(p: argparse.ArgumentParser) -> None:
                    help="jpsearch: also accept this licence (repeatable)")
 
 
+
+def _want_readings(a: argparse.Namespace, fmt: str) -> str:
+    readings = getattr(a, "readings", "") or ""
+    if readings and fmt != "bibtex":
+        raise ValueError(f"--readings is only used with --format bibtex (or --to bibtex), not {fmt}")
+    return readings
+
 def _cmd_lookup(a: argparse.Namespace) -> int:
     isbns = list(a.isbn) or _read_text(()).split()
     if not isbns:
@@ -253,12 +260,17 @@ def _cmd_lookup(a: argparse.Namespace) -> int:
         fmt = "json" if len(isbns) == 1 else "table"
 
     if found:
+        try:
+            readings = _want_readings(a, fmt)
+        except ValueError as e:
+            print(str(e), file=sys.stderr)
+            return 1
         if fmt == "json":
             payload = found[0].to_dict() if len(isbns) == 1 else [b.to_dict() for b in found]
             print(json.dumps(payload, ensure_ascii=False, indent=2))
         elif fmt in ("bibtex", "ris", "csl"):
             # dumps already ends with a newline; avoid print()'s extra one.
-            sys.stdout.write(dumps(found if len(isbns) > 1 else found[0], fmt))
+            sys.stdout.write(dumps(found if len(isbns) > 1 else found[0], fmt, readings=readings))
         else:
             print(_format_table(found))
         _print_credits(found, fmt)
@@ -296,10 +308,15 @@ def _cmd_search(a: argparse.Namespace) -> int:
     if not books:
         print("no results", file=sys.stderr)
         return 1
+    try:
+        readings = _want_readings(a, fmt)
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 1
     if fmt == "json":
         print(json.dumps([b.to_dict() for b in books], ensure_ascii=False, indent=2))
     elif fmt in ("bibtex", "ris", "csl"):
-        sys.stdout.write(dumps(books if len(books) > 1 else books[0], fmt))
+        sys.stdout.write(dumps(books if len(books) > 1 else books[0], fmt, readings=readings))
     else:
         print(_format_table(books))
     _print_credits(books, fmt)
@@ -411,12 +428,17 @@ def _cmd_convert(a: argparse.Namespace) -> int:
         print("no records found", file=sys.stderr)
         return 1
     fmt = a.to
+    try:
+        readings = _want_readings(a, fmt)
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 1
     if fmt == "json":
         print(json.dumps([b.to_dict() for b in books], ensure_ascii=False, indent=2))
     elif fmt == "table":
         print(_format_table(books))
     else:
-        sys.stdout.write(dumps(books if len(books) > 1 else books[0], fmt))
+        sys.stdout.write(dumps(books if len(books) > 1 else books[0], fmt, readings=readings))
     return 0
 
 
@@ -465,6 +487,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     l.add_argument(
         "--format", choices=("json", "table", "bibtex", "ris", "csl"), default=None,
         help="output format (default: json for one ISBN, table for many)",
+    )
+    l.add_argument(
+        "--readings", choices=("yomi", "biblatex"), default="",
+        help="bibtex only: add kana sort keys from source readings "
+        "(yomi = pBibTeX/jplain, biblatex = sortname/sorttitle). Off by default",
     )
 
 
@@ -515,6 +542,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--format", choices=("json", "table", "bibtex", "ris", "csl"), default=None,
         help="output format (default: json for one hit, table for many)",
     )
+    s.add_argument(
+        "--readings", choices=("yomi", "biblatex"), default="",
+        help="bibtex only: add kana sort keys from source readings "
+        "(yomi = pBibTeX/jplain, biblatex = sortname/sorttitle). Off by default",
+    )
 
     v = sub.add_parser(
         "convert",
@@ -525,6 +557,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                    help="input format (default: guess from the content)")
     v.add_argument("--to", choices=("json", "table", "bibtex", "ris", "csl"), default="json",
                    help="output format (default: json, one Book per record)")
+    v.add_argument(
+        "--readings", choices=("yomi", "biblatex"), default="",
+        help="bibtex only: add kana sort keys from source readings "
+        "(yomi = pBibTeX/jplain, biblatex = sortname/sorttitle). Off by default",
+    )
 
     a = p.parse_args(argv)
     if a.cmd == "fold":

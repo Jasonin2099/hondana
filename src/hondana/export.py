@@ -132,8 +132,42 @@ def _credits(book: Book) -> tuple[str, str]:
     return (book.licence or "").strip(), (book.attribution or "").strip()
 
 
-def to_bibtex(book: Book) -> str:
-    """Render one book as a UTF-8 BibTeX ``@book`` entry."""
+
+def _reading_names(text: str) -> str:
+    """Author readings, joined the way BibTeX joins authors (`` and ``)."""
+    parts = [p.strip() for p in (text or "").split(";") if p.strip()]
+    return " and ".join(parts)
+
+
+def _bibtex_readings(book: Book, mode: str) -> List[str]:
+    mode = (mode or "").strip()
+    if not mode:
+        return []
+    if mode not in ("yomi", "biblatex"):
+        raise ValueError(f"readings must be 'yomi' or 'biblatex', not {mode!r}")
+    out: List[str] = []
+    authors = _reading_names(book.author_reading)
+    title = (book.title_reading or "").strip()
+    if mode == "yomi":
+        if authors:
+            out.append(_bibtex_field("yomi", authors))
+    else:
+        if authors:
+            out.append(_bibtex_field("sortname", authors))
+        if title:
+            out.append(_bibtex_field("sorttitle", title))
+    return out
+
+
+def to_bibtex(book: Book, *, readings: str = "") -> str:
+    """Render one book as a UTF-8 BibTeX ``@book`` entry.
+
+    ``readings`` is off by default, so the entry is unchanged from 0.5.0.
+    ``"yomi"`` adds pBibTeX's ``yomi`` (the author reading, for jplain /
+    jalpha 五十音順 sorting). ``"biblatex"`` adds ``sortname`` / ``sorttitle``
+    instead. Both use the source readings on the book; nothing is guessed
+    or converted. Unknown values raise ``ValueError``.
+    """
     fields = [_bibtex_field("title", book.title)] if book.title else []
     who = people(book)
     for role, key in _BIBTEX_ROLES:
@@ -155,6 +189,7 @@ def to_bibtex(book: Book) -> str:
     isbn = _isbn(book)
     if isbn:
         fields.append(_bibtex_field("isbn", isbn))
+    fields.extend(_bibtex_readings(book, readings))
     licence, attribution = _credits(book)
     if licence:
         fields.append(_bibtex_field("copyright", licence))
@@ -226,17 +261,20 @@ def to_csl(book: Book) -> Dict[str, Any]:
     return item
 
 
-def dumps(books: Union[Book, Iterable[Book]], fmt: str) -> str:
+def dumps(books: Union[Book, Iterable[Book]], fmt: str, *, readings: str = "") -> str:
     """Serialise one book or a sequence to ``bibtex``, ``ris`` or ``csl``.
 
     CSL-JSON is a single object for one book and a JSON array for many,
-    matching the CLI's existing JSON behaviour.
+    matching the CLI's existing JSON behaviour. ``readings`` is passed to
+    :func:`to_bibtex` and is only valid for ``bibtex``.
     """
     if fmt not in FORMATS:
         raise ValueError(f"unknown format: {fmt!r} (expected {', '.join(FORMATS)})")
+    if readings and fmt != "bibtex":
+        raise ValueError(f"readings is only used with bibtex, not {fmt!r}")
     items: Sequence[Book] = [books] if isinstance(books, Book) else list(books)
     if fmt == "bibtex":
-        return "".join(to_bibtex(b) for b in items)
+        return "".join(to_bibtex(b, readings=readings) for b in items)
     if fmt == "ris":
         return "\n".join(to_ris(b) for b in items)
     payload: Union[Dict[str, Any], List[Dict[str, Any]]] = to_csl(items[0]) if len(items) == 1 else [to_csl(b) for b in items]
