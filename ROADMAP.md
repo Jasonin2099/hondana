@@ -131,7 +131,7 @@ Checked against a live NDL SRU response (JP番号 90035836, 吾輩は猫であ�
       `jpno="90035836"` directly (checked); NCID via CiNii (check the API and
       the appid rule first). `lookup_id(jpno=… | ndl_bibid=… | ncid=…)` and
       `hondana lookup --jpno …`, returning the same `Book`.
-- [ ] **Docs: where covers come from now.** NDL Search ended its cover image
+- [x] **Docs: where covers come from now.** NDL Search ended its cover image
       API on 2026-03-31 and openBD covers are much sparser since 2023;
       hondana never used the NDL one, but say plainly which sources can fill
       `Book.cover` and that a missing cover is not an error.
