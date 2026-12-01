@@ -126,7 +126,7 @@ Checked against a live NDL SRU response (JP番号 90035836, 吾輩は猫であ�
       `ja`) and export CSL `language`, biblatex `langid`, RIS `LA`. pandoc's
       citeproc only title-cases titles whose language is English or unset,
       so this also keeps English titles in a mixed list styled right.
-- [ ] **Look up books without an ISBN.** Pre-1981 books often have only
+- [x] **Look up books without an ISBN.** Pre-1981 books often have only
       JP番号 / NDLBibID / NCID, which 0.5.0 now returns. NDL SRU answers
       `jpno="90035836"` directly (checked); NCID via CiNii (check the API and
       the appid rule first). `lookup_id(jpno=… | ndl_bibid=… | ncid=…)` and

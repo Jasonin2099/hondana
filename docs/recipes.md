@@ -9,6 +9,7 @@ Python block on this page runs offline as written and is executed by
 - [Check the ISBNs in a paper's reference list](#check-the-isbns-in-a-papers-reference-list)
 - [Fill in missing metadata](#fill-in-missing-metadata)
 - [Search by title or author](#search-by-title-or-author)
+- [Look up a book with no ISBN](#look-up-a-book-with-no-isbn)
 - [From the shell](#from-the-shell)
 - [Export a reference list](#export-a-reference-list)
 - [Sort a reading list in 五十音順](#sort-a-reading-list-in-五十音順)
@@ -182,6 +183,40 @@ assert any(h.title == "I Am a Cat" for h in hits)
 `search("吾輩は猫である", author="夏目漱石")` also works, or pass `title=` and
 `author=` separately. From the shell: `python -m hondana search "吾輩は猫である"`.
 
+## Look up a book with no ISBN
+
+Pre-1981 Japanese books often have only a JP番号, NDLBibID or NCID.
+`lookup_id` takes exactly one of those and returns the same `Book` as
+`lookup()`. JP番号 and NDLBibID go to NDL SRU (`onlyBib`, dcndl);
+NCID goes to CiNii Books (the record URL, then OpenSearch if that fails).
+Set `HONDANA_CINII_APPID` when you have one, same as the ISBN source.
+
+```python
+from hondana import lookup_id
+
+# A compact NDL SRU body; a live call is just lookup_id(jpno="90035836").
+sru = """<searchRetrieveResponse><records><record><recordData>
+<dcndl:BibResource>
+  <dcterms:title>吾輩は猫である</dcterms:title>
+  <dcterms:creator><foaf:Agent><foaf:name>夏目, 漱石, 1867-1916</foaf:name></foaf:Agent></dcterms:creator>
+  <dcterms:publisher><foaf:Agent><foaf:name>岩波書店</foaf:name></foaf:Agent></dcterms:publisher>
+  <dcterms:date>1990.4</dcterms:date>
+  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/JPNO">90035836</dcterms:identifier>
+  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/NDLBibID">000002041889</dcterms:identifier>
+  <dcterms:language rdf:datatype="http://purl.org/dc/terms/ISO639-2">jpn</dcterms:language>
+</dcndl:BibResource>
+</recordData></record></records></searchRetrieveResponse>"""
+
+book = lookup_id(jpno="90035836", fetch=lambda url, params, timeout: (200, sru))
+assert book.title == "吾輩は猫である" and book.jpno == "90035836"
+assert book.language == "ja" and book.issued == "1990-04"
+assert book.to_bibtex().startswith("@book{jpno90035836,")
+```
+
+From the shell: `python -m hondana lookup --jpno 90035836`,
+`--ndl-bibid 000002041889`, or `--ncid BA6465493X`. Do not mix these
+flags with ISBNs.
+
 When openBD has classification data, `lookup()` fills `Book.ccode` (the 4-digit
 Japanese C-code, without a leading C) and `Book.ndc`. ONIX subject scheme 79 is
 the bookseller genre code and is not treated as NDC.
@@ -218,6 +253,9 @@ python -m hondana fold --explain "ﾊﾘｰ・ﾎﾟｯﾀｰ"
 
 # Title search, no ISBN
 python -m hondana search "吾輩は猫である"
+
+# A known JP番号 (or --ndl-bibid / --ncid), no ISBN
+python -m hondana lookup --jpno 90035836
 ```
 
 ## Export a reference list
