@@ -9,12 +9,18 @@ def _only(host, resp):
     return lambda url, params, timeout: resp if host in url else (404, "")
 
 
-NDL = (200, """<rss><item><title>ハリー・ポッターと賢者の石</title>
-<dc:identifier xsi:type="dcndl:ISBN">4-915512-37-1</dc:identifier>
-<dc:identifier xsi:type="dcndl:NDLBibID">000002844874</dc:identifier>
-<dc:identifier xsi:type="dcndl:JPNO">20016863</dc:identifier>
-<dc:identifier xsi:type="dcndl:NIIBibID">BA44567890</dc:identifier>
-</item></rss>""")
+def _sru(*bibs):
+    recs = "".join("<record><recordData>%s</recordData></record>" % b for b in bibs)
+    return (200, "<searchRetrieveResponse><records>%s</records></searchRetrieveResponse>" % recs)
+
+
+NDL = _sru("""<dcndl:BibResource>
+  <dcterms:title>ハリー・ポッターと賢者の石</dcterms:title>
+  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/ISBN">4-915512-37-1</dcterms:identifier>
+  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/NDLBibID">000002844874</dcterms:identifier>
+  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/JPNO">20016863</dcterms:identifier>
+  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/NIIBibID">BA44567890</dcterms:identifier>
+</dcndl:BibResource>""")
 CINII = (200, json.dumps({"@graph": [{"items": [{
     "title": "吾輩は猫である", "@id": "https://ci.nii.ac.jp/ncid/BA6465493X",
     "dc:creator": "夏目漱石著", "dc:date": "2003"}]}]}))

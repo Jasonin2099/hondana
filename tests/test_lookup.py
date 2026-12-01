@@ -18,7 +18,17 @@ def fake(responses, calls=None):
 
 
 OBD = (200, json.dumps([{"summary": {"title": "吾輩は猫である", "author": "夏目漱石", "publisher": "岩波書店", "pubdate": "19900401", "cover": ""}}]))
-NDL = (200, "<rss><item><title>吾輩は猫である</title><dc:creator>夏目, 漱石</dc:creator><dc:publisher>岩波書店</dc:publisher><dcterms:issued>1990</dcterms:issued></item></rss>")
+def _sru(*bibs):
+    recs = "".join("<record><recordData>%s</recordData></record>" % b for b in bibs)
+    return (200, "<searchRetrieveResponse><records>%s</records></searchRetrieveResponse>" % recs)
+
+
+NDL = _sru("""<dcndl:BibResource>
+  <dcterms:title>吾輩は猫である</dcterms:title>
+  <dcterms:creator><foaf:Agent><foaf:name>夏目, 漱石</foaf:name></foaf:Agent></dcterms:creator>
+  <dcterms:publisher><foaf:Agent><foaf:name>岩波書店</foaf:name></foaf:Agent></dcterms:publisher>
+  <dcterms:issued>1990</dcterms:issued>
+</dcndl:BibResource>""")
 GB = (200, json.dumps({"items": [{"volumeInfo": {"title": "吾輩は猫である", "authors": ["夏目漱石"], "imageLinks": {"thumbnail": "http://x/c.jpg&edge=curl"}}}]}))
 OL = (200, json.dumps({"ISBN:" + ISBN: {"title": "I Am a Cat", "authors": [{"name": "Natsume Soseki"}], "publish_date": "March 1990"}}))
 
@@ -141,7 +151,11 @@ def test_cinii_empty_graph():
 
 # openBD with title+author only; NDL fills publisher+year; Google fills cover.
 OBD_SPARSE = (200, json.dumps([{"summary": {"title": "吾輩は猫である", "author": "夏目漱石", "publisher": "", "pubdate": "", "cover": ""}}]))
-NDL_SPARSE = (200, "<rss><item><title>吾輩は猫である</title><dc:creator></dc:creator><dc:publisher>岩波書店</dc:publisher><dcterms:issued>1990</dcterms:issued></item></rss>")
+NDL_SPARSE = _sru("""<dcndl:BibResource>
+  <dcterms:title>吾輩は猫である</dcterms:title>
+  <dcterms:publisher><foaf:Agent><foaf:name>岩波書店</foaf:name></foaf:Agent></dcterms:publisher>
+  <dcterms:issued>1990</dcterms:issued>
+</dcndl:BibResource>""")
 GB_COVER = (200, json.dumps({"items": [{"volumeInfo": {"title": "I Am a Cat", "authors": ["Other"], "publisher": "Other Pub", "publishedDate": "2000", "imageLinks": {"thumbnail": "http://x/c.jpg"}}}]}))
 
 

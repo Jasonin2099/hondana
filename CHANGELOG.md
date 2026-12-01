@@ -15,7 +15,9 @@
   Exported as biblatex `langid` (`japanese`), RIS `LA` and CSL `language`
   (both `ja`); `loads()` reads them back. pandoc's citeproc only title-cases
   titles whose language is English or unset, so English titles in a mixed
-  list stay styled right.
+  list stay styled right. ISBN lookups at NDL now use SRU so this field is
+  actually filled; OpenSearch usually omitted ``dcterms:language``. Title
+  search is unchanged (still OpenSearch).
 - **Lookup without an ISBN.** `lookup_id(jpno=… | ndl_bibid=… | ncid=…)`
   (exactly one) looks a book up by JP番号 or NDLBibID through NDL SRU, or
   by NCID through CiNii Books, and returns the same `Book` as `lookup()`.
@@ -24,6 +26,18 @@
   `--ncid`); do not mix these with ISBNs. Same optional
   `HONDANA_CINII_APPID` as the ISBN source.
 
+
+### Changed
+
+- **NDL ISBN lookup uses SRU.** `lookup()` queries NDL SRU (`isbn=…`,
+  dcndl, onlyBib) instead of OpenSearch. Failures (timeout, HTTP 429, no
+  records) still return `None` or skip to the next source. Other field
+  differences vs OpenSearch, all from the richer dcndl record: `issued`
+  may include the month when OpenSearch only sent the year
+  (`dcterms:date` `1990.4` vs year-only `dcterms:issued`); authors come
+  from `foaf:name` (authority form, often with life dates — exporters
+  still drop the dates); contributor roles come from the `dc:creator`
+  責任表示 rather than the description line.
 
 ### Docs
 

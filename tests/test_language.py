@@ -27,11 +27,18 @@ def _only(host, resp):
     return lambda url, params, timeout: resp if host in url else (404, "")
 
 
-NDL_JA = (200, """<rss><item><title>吾輩は猫である</title>
-<dc:creator>夏目, 漱石</dc:creator>
-<dcterms:language xsi:type="dcterms:ISO639-2">jpn</dcterms:language>
-<dc:publisher>岩波書店</dc:publisher><dcterms:issued>1990.4</dcterms:issued>
-</item></rss>""")
+def _sru(*bibs):
+    recs = "".join("<record><recordData>%s</recordData></record>" % b for b in bibs)
+    return (200, "<searchRetrieveResponse><records>%s</records></searchRetrieveResponse>" % recs)
+
+
+NDL_JA = _sru("""<dcndl:BibResource>
+  <dcterms:title>吾輩は猫である</dcterms:title>
+  <dcterms:creator><foaf:Agent><foaf:name>夏目, 漱石</foaf:name></foaf:Agent></dcterms:creator>
+  <dcterms:language rdf:datatype="http://purl.org/dc/terms/ISO639-2">jpn</dcterms:language>
+  <dcterms:publisher><foaf:Agent><foaf:name>岩波書店</foaf:name></foaf:Agent></dcterms:publisher>
+  <dcterms:date>1990.4</dcterms:date>
+</dcndl:BibResource>""")
 GB_EN = (200, json.dumps({"items": [{"volumeInfo": {
     "title": "Crime and Punishment", "authors": ["Fyodor Dostoyevsky"],
     "publisher": "Penguin", "publishedDate": "2003", "language": "en",
@@ -84,10 +91,10 @@ def test_merge_fills_language_from_ndl():
     assert b.language == "ja" and "openBD" in b.source and "NDL" in b.source
 
 
-def test_rss_channel_language_is_ignored():
-    """OpenSearch puts <language>ja</language> on the feed, not the book."""
-    rss = (200, """<rss><channel><language>ja</language>
-<item><title>吾輩は猫である</title><dc:creator>夏目, 漱石</dc:creator>
-<dc:publisher>岩波書店</dc:publisher></item></channel></rss>""")
-    b = lookup("9784003101018", fetch=_only("ndl", rss), order=("ndl",))
-    assert b.language == "" and "language" not in b.to_dict()
+def test_rss_language_tag_is_not_the_book():
+    """OpenSearch title search may carry <language>ja</language>; that is not the book."""
+    from hondana.lookup import _book_from_ndl_item
+    item = """<title>吾輩は猫である</title><language>ja</language>
+<dc:creator>夏目, 漱石</dc:creator><dc:publisher>岩波書店</dc:publisher>"""
+    b = _book_from_ndl_item(item)
+    assert b is not None and b.language == "" and "language" not in b.to_dict()

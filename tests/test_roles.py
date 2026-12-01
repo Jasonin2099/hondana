@@ -102,14 +102,24 @@ def test_to_dict_contributors():
     assert "contributors" not in Book(isbn="1", title="x").to_dict()
 
 
-NDL_ROLES = (200, """<rss><item><title>ハリー・ポッターと賢者の石</title>
-<description><![CDATA[<p>静山社,1999<p><ul><li>責任表示：J.K.ローリング 作,松岡佑子 訳</li></ul>]]></description>
-<dc:creator>Rowling, J. K, 1965-</dc:creator>
-<dc:creator>松岡, 佑子</dc:creator>
-<dc:publisher>静山社</dc:publisher></item></rss>""")
-NDL_MISMATCH = (200, """<rss><item><title>某書</title>
-<description><![CDATA[<ul><li>責任表示：甲 監修、乙 編</li></ul>]]></description>
-<dc:creator>乙</dc:creator><dc:publisher>某社</dc:publisher></item></rss>""")
+def _sru(*bibs):
+    recs = "".join("<record><recordData>%s</recordData></record>" % b for b in bibs)
+    return (200, "<searchRetrieveResponse><records>%s</records></searchRetrieveResponse>" % recs)
+
+
+NDL_ROLES = _sru("""<dcndl:BibResource>
+  <dcterms:title>ハリー・ポッターと賢者の石</dcterms:title>
+  <dcterms:creator><foaf:Agent><foaf:name>Rowling, J. K, 1965-</foaf:name></foaf:Agent></dcterms:creator>
+  <dcterms:creator><foaf:Agent><foaf:name>松岡, 佑子</foaf:name></foaf:Agent></dcterms:creator>
+  <dc:creator>J.K.ローリング 作,松岡佑子 訳</dc:creator>
+  <dcterms:publisher><foaf:Agent><foaf:name>静山社</foaf:name></foaf:Agent></dcterms:publisher>
+</dcndl:BibResource>""")
+NDL_MISMATCH = _sru("""<dcndl:BibResource>
+  <dcterms:title>某書</dcterms:title>
+  <dcterms:creator><foaf:Agent><foaf:name>乙</foaf:name></foaf:Agent></dcterms:creator>
+  <dc:creator>甲 監修、乙 編</dc:creator>
+  <dcterms:publisher><foaf:Agent><foaf:name>某社</foaf:name></foaf:Agent></dcterms:publisher>
+</dcndl:BibResource>""")
 
 
 def _only(host, resp):
@@ -156,14 +166,14 @@ READABLE_OBD = (200, json.dumps([{"summary": {
     "pubdate": "201206",
     "series": "THEORY/IN/PRACTICE",
 }}]))
-READABLE_NDL = (200, """<rss><item>
-<title>リーダブルコード : より良いコードを書くためのシンプルで実践的なテクニック</title>
-<description><![CDATA[<ul><li>責任表示：Dustin Boswell, Trevor Foucher 著,角征典 訳</li></ul>]]></description>
-<dc:creator>Boswell, Dustin</dc:creator>
-<dc:creator>Foucher, Trevor</dc:creator>
-<dc:creator>角, 征典</dc:creator>
-<dc:publisher>オライリー・ジャパン</dc:publisher>
-</item></rss>""")
+READABLE_NDL = _sru("""<dcndl:BibResource>
+  <dcterms:title>リーダブルコード : より良いコードを書くためのシンプルで実践的なテクニック</dcterms:title>
+  <dcterms:creator><foaf:Agent><foaf:name>Boswell, Dustin</foaf:name></foaf:Agent></dcterms:creator>
+  <dcterms:creator><foaf:Agent><foaf:name>Foucher, Trevor</foaf:name></foaf:Agent></dcterms:creator>
+  <dcterms:creator><foaf:Agent><foaf:name>角, 征典</foaf:name></foaf:Agent></dcterms:creator>
+  <dc:creator>Dustin Boswell, Trevor Foucher 著,角征典 訳</dc:creator>
+  <dcterms:publisher><foaf:Agent><foaf:name>オライリー・ジャパン</foaf:name></foaf:Agent></dcterms:publisher>
+</dcndl:BibResource>""")
 
 
 def _log(host_map, calls=None):
@@ -223,7 +233,7 @@ def test_ndl_failure_keeps_openbd_result():
 
 
 def test_ndl_without_roles_does_not_change_source():
-    ndl = (200, "<rss><item><title>x</title><dc:creator>某</dc:creator></item></rss>")
+    ndl = _sru("<dcndl:BibResource><dcterms:title>x</dcterms:title><dcterms:creator><foaf:Agent><foaf:name>某</foaf:name></foaf:Agent></dcterms:creator></dcndl:BibResource>")
     b = lookup(READABLE_ISBN, fetch=_log({"openbd": READABLE_OBD, "ndl": ndl}))
     assert b.source == "openBD" and b.contributors == []
 
