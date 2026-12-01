@@ -108,11 +108,13 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
-## Batch 6 (proposal — not approved yet)
+## Batch 6 (approved 2026-12-01)
 
-Drafted 2026-12-01. Same theme as Batch 5: use what the sources already send
-and help people who cite Japanese books, no new metadata sources. Checked
-against a live NDL SRU response (JP番号 90035836, 吾輩は猫である).
+Drafted 2026-12-01 and approved as written the same day; items are done in
+the order below. A release still needs its own OK. Python 3.9 stays in CI
+(the current minimum after #11). Same theme as Batch 5: use what the sources
+already send and help people who cite Japanese books, no new metadata sources.
+Checked against a live NDL SRU response (JP番号 90035836, 吾輩は猫である).
 
 - [ ] **Readings into BibTeX.** Batch 5 keeps `title_reading` /
       `author_reading` but no export uses them. pBibTeX styles such as
@@ -133,9 +135,6 @@ against a live NDL SRU response (JP番号 90035836, 吾輩は猫である).
       API on 2026-03-31 and openBD covers are much sparser since 2023;
       hondana never used the NDL one, but say plainly which sources can fill
       `Book.cover` and that a missing cover is not an error.
-
-Open question for the owner: Python 3.9 reached end of life in October 2025.
-Keep it in CI for now (cheap), or drop it at the next minor release?
 
 Still out of scope: citation formatting (pandoc / citeproc), Calil
 holdings, general BibTeX / RIS parsing, ISSN, new metadata sources.
