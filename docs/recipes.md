@@ -286,7 +286,11 @@ default `lookup()` then asks NDL once to fill them (the first source's
 other fields are kept). `merge=True` still fills every missing field.
 
 From the shell: `python -m hondana lookup --format bibtex 9784003101018`
-(also `--format ris` and `--format csl`). Japan Search records also write the
+(also `--format ris` and `--format csl`). To add kana sort keys for Japanese
+LaTeX (off by default), pass `to_bibtex(book, readings="yomi")` for pBibTeX
+`yomi` (jplain) or `readings="biblatex"` for `sortname` / `sorttitle`. Same
+flag on the CLI: `--readings yomi`. The readings are the ones the source
+already sent; nothing is guessed. Japan Search records also write the
 metadata licence and 出典 credit line into the entry (BibTeX `copyright` /
 `note`, RIS `N1`, CSL `license` / `note`); see [japan-search.md](japan-search.md).
 

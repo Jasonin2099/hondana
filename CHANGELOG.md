@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- **BibTeX readings (opt-in).** `to_bibtex(..., readings="yomi")` writes the
+  source author reading as pBibTeX `yomi` (jplain / jalpha 五十音順);
+  `readings="biblatex"` writes `sortname` / `sorttitle`. Off by default, so
+  existing entries are unchanged. Nothing is guessed. CLI:
+  `hondana lookup --format bibtex --readings yomi`. `loads()` reads the
+  fields back onto `Book.author_reading` / `title_reading`.
+
 ### Fixed
 
 - `requires-python` said `>=3.8` since 0.3.0, but `import hondana` fails on

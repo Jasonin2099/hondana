@@ -16,7 +16,8 @@ What is understood:
   ``@preamble`` are skipped), values in ``{…}`` (nested braces ok), ``"…"`` or
   bare numbers (and the month macros ``jan`` … ``dec``); ``author`` split on ``and`` (likewise ``editor``,
   ``translator``, ``illustrator``, ``editora``); ``series``, ``volume``,
-  ``edition``; ``month`` (or a biblatex ``date``); the escapes ``to_bibtex`` writes
+  ``edition``; ``month`` (or a biblatex ``date``); ``yomi`` (author
+  reading, pBibTeX) and biblatex ``sortname`` / ``sorttitle``; the escapes ``to_bibtex`` writes
   are undone and remaining case-protecting braces dropped; ``copyright`` is
   the metadata licence, ``note`` the credit line.
 * RIS: ``TY`` … ``ER`` records; ``TI``/``T1``, ``AU``/``A1``, ``A2``/``ED``
@@ -135,6 +136,8 @@ def _book(
     volume: str = "",
     edition: str = "",
     month: str = "",
+    title_reading: str = "",
+    author_reading: str = "",
 ) -> Book:
     authors = [a.strip() for a in authors if a.strip()]
     others = [(n.strip(), r) for n, r in (others or []) if n.strip()]
@@ -148,6 +151,8 @@ def _book(
         publisher=publisher.strip(),
         year=_year(year),
         issued=_issued(_year(year), month),
+        title_reading=(title_reading or "").strip(),
+        author_reading=(author_reading or "").strip(),
         source=fmt,
         series=(series or "").strip(),
         volume=(volume or "").strip(),
@@ -211,6 +216,12 @@ def _bibtex_fields(body: str) -> Dict[str, str]:
     return fields
 
 
+def _bibtex_reading_list(value: str) -> str:
+    """Turn a BibTeX ``yomi`` / ``sortname`` list into ``Book.author_reading``."""
+    parts = [p.strip() for p in re.split(r"\s+and\s+", value or "") if p.strip()]
+    return "; ".join(parts)
+
+
 def from_bibtex(text: str) -> List[Book]:
     """Books from BibTeX entries (the subset ``to_bibtex`` writes; see module doc)."""
     books: List[Book] = []
@@ -239,6 +250,8 @@ def from_bibtex(text: str) -> List[Book]:
             fields.get("copyright", ""), fields.get("note", ""), others,
             fields.get("series", ""), fields.get("volume", ""), fields.get("edition", ""),
             fields.get("month", "") or _date_month(fields.get("date", "")),
+            fields.get("sorttitle", ""),
+            _bibtex_reading_list(fields.get("sortname", "") or fields.get("yomi", "")),
         ))
     return books
 

@@ -202,9 +202,9 @@ class Book:
             return gojuon_key(first) + title + (self.isbn,)
         raise ValueError(f"sort_key: by must be 'title' or 'author', not {by!r}")
 
-    def to_bibtex(self) -> str:
+    def to_bibtex(self, *, readings: str = "") -> str:
         from .export import to_bibtex
-        return to_bibtex(self)
+        return to_bibtex(self, readings=readings)
 
     def to_ris(self) -> str:
         from .export import to_ris
