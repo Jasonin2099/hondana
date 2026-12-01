@@ -108,6 +108,38 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
+## Batch 6 (proposal — not approved yet)
+
+Drafted 2026-12-01. Same theme as Batch 5: use what the sources already send
+and help people who cite Japanese books, no new metadata sources. Checked
+against a live NDL SRU response (JP番号 90035836, 吾輩は猫である).
+
+- [ ] **Readings into BibTeX.** Batch 5 keeps `title_reading` /
+      `author_reading` but no export uses them. pBibTeX styles such as
+      jplain sort Japanese entries by a `yomi` field, biblatex by `sortname`
+      / `sorttitle`. Opt-in `to_bibtex(..., readings="yomi"|"biblatex")`,
+      default output unchanged; read back by `loads()`.
+- [ ] **Language.** NDL sends `dcterms:language` (`jpn`, ISO 639-2) and
+      Google Books `language`; we drop both. Add `Book.language` (BCP 47,
+      `ja`) and export CSL `language`, biblatex `langid`, RIS `LA`. pandoc's
+      citeproc only title-cases titles whose language is English or unset,
+      so this also keeps English titles in a mixed list styled right.
+- [ ] **Look up books without an ISBN.** Pre-1981 books often have only
+      JP番号 / NDLBibID / NCID, which 0.5.0 now returns. NDL SRU answers
+      `jpno="90035836"` directly (checked); NCID via CiNii (check the API and
+      the appid rule first). `lookup_id(jpno=… | ndl_bibid=… | ncid=…)` and
+      `hondana lookup --jpno …`, returning the same `Book`.
+- [ ] **Docs: where covers come from now.** NDL Search ended its cover image
+      API on 2026-03-31 and openBD covers are much sparser since 2023;
+      hondana never used the NDL one, but say plainly which sources can fill
+      `Book.cover` and that a missing cover is not an error.
+
+Open question for the owner: Python 3.9 reached end of life in October 2025.
+Keep it in CI for now (cheap), or drop it at the next minor release?
+
+Still out of scope: citation formatting (pandoc / citeproc), Calil
+holdings, general BibTeX / RIS parsing, ISSN, new metadata sources.
+
 ## Batch 5 (approved and released as 0.5.0, 2026-11-29)
 
 Drafted 2026-11-29 after 0.4.0 and approved as written the same day; items are
