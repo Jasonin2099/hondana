@@ -85,3 +85,31 @@ def test_cli_convert_readings_not_for_json(tmp_path, capsys):
     bib.write_text(to_bibtex(NEKO), encoding="utf-8")
     assert main(["convert", str(bib), "--to", "json", "--readings", "yomi"]) == 1
     assert "--readings" in capsys.readouterr().err
+
+
+def test_partial_author_readings_are_not_written():
+    # openBD / NDL read the translator but not Rowling: the one reading
+    # would make jplain sort Rowling under マ.
+    b = Book(isbn="9784915512377", title="ハリー・ポッターと賢者の石",
+             author="Rowling, J. K, 1965-; 松岡, 佑子", author_reading="マツオカ, ユウコ",
+             title_reading="ハリー ポッター ト ケンジャ ノ イシ")
+    assert "yomi" not in to_bibtex(b, readings="yomi")
+    text = to_bibtex(b, readings="biblatex")
+    assert "sortname" not in text
+    assert "sorttitle = {ハリー ポッター ト ケンジャ ノ イシ}" in text
+
+
+def test_readings_of_translators_are_left_out():
+    b = Book(isbn="1", title="x", author="Rowling, J. K; 松岡, 佑子",
+             author_reading="ローリング, J. K; マツオカ, ユウコ",
+             contributors=[("Rowling, J. K", "author"), ("松岡, 佑子", "translator")])
+    assert "yomi = {ローリング, J. K}" in to_bibtex(b, readings="yomi")
+    # role words in the author string work the same without contributors
+    c = Book(isbn="1", title="x", author="ローリング 作; 松岡佑子 訳",
+             author_reading="ローリング; マツオカ, ユウコ")
+    assert "yomi = {ローリング}" in to_bibtex(c, readings="yomi")
+
+
+def test_editor_only_book_keeps_editor_reading():
+    b = Book(isbn="1", title="x", author="種村季弘／編集", author_reading="タネムラ, スエヒロ")
+    assert "yomi = {タネムラ, スエヒロ}" in to_bibtex(b, readings="yomi")

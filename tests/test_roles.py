@@ -243,3 +243,36 @@ def test_order_without_ndl_skips_the_extra_request():
     b = lookup(READABLE_ISBN, fetch=_log({"openbd": READABLE_OBD, "ndl": READABLE_NDL}, calls),
                order=("openbd",))
     assert b.source == "openBD" and b.contributors == [] and len(calls) == 1
+
+
+# Real SRU records carry one dc:creator per statement (checked live for
+# 9784915512377 and 9784873115658 on 2026-12-03), not one joined string.
+NDL_SPLIT_STATEMENT = _sru("""<dcndl:BibResource>
+  <dcterms:title>ハリー・ポッターと賢者の石</dcterms:title>
+  <dcterms:creator><foaf:Agent rdf:about="http://id.ndl.go.jp/auth/entity/00765052">
+    <foaf:name>Rowling, J. K, 1965-</foaf:name>
+  </foaf:Agent></dcterms:creator>
+  <dcterms:creator><foaf:Agent rdf:about="http://id.ndl.go.jp/auth/entity/00732445">
+    <foaf:name>松岡, 佑子</foaf:name>
+    <dcndl:transcription>マツオカ, ユウコ</dcndl:transcription>
+  </foaf:Agent></dcterms:creator>
+  <dc:creator>J.K.ローリング 作</dc:creator>
+  <dc:creator>松岡佑子 訳</dc:creator>
+  <dcterms:publisher><foaf:Agent><foaf:name>静山社</foaf:name></foaf:Agent></dcterms:publisher>
+</dcndl:BibResource>""")
+
+
+def test_ndl_sru_statement_in_several_dc_creator_elements():
+    b = lookup("9784915512377", fetch=_only("ndl", NDL_SPLIT_STATEMENT), order=("ndl",))
+    assert b.contributors == [("Rowling, J. K", "author"), ("松岡, 佑子", "translator")]
+    text = to_bibtex(b)
+    assert "author = {Rowling, J. K}" in text
+    assert "translator = {松岡, 佑子}" in text
+
+
+def test_ndl_sru_statement_only_dc_creator_elements():
+    xml = NDL_SPLIT_STATEMENT[1].replace(
+        NDL_SPLIT_STATEMENT[1][NDL_SPLIT_STATEMENT[1].index("<dcterms:creator>"):NDL_SPLIT_STATEMENT[1].index("<dc:creator>")], "")
+    b = lookup("9784915512377", fetch=_only("ndl", (200, xml)), order=("ndl",))
+    assert b.author == "J.K.ローリング 作、松岡佑子 訳"
+    assert b.contributors == [("J.K.ローリング", "author"), ("松岡佑子", "translator")]

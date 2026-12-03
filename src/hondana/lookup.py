@@ -818,7 +818,10 @@ def _book_from_dcndl(xml: str) -> Optional[Book]:
     if not title:
         return None
     names = [_ndl_slash_name(n) for n in _xml_nested(xml, "dcterms:creator", "foaf:name")]
-    author = "; ".join(names) if names else _xml_value(xml, "dc:creator")
+    # SRU sends one dc:creator per 責任表示 (「J.K.ローリング 作」「松岡佑子 訳」);
+    # join them all, or translators and editors after the first are lost.
+    statement = "、".join(t for t in (_direct_text(b) for b in _xml_blocks(xml, "dc:creator")) if t)
+    author = "; ".join(names) if names else statement
     pubs = _xml_nested(xml, "dcterms:publisher", "foaf:name")
     publisher = "、".join(pubs) if pubs else _xml_value(xml, "dcterms:publisher")
     issued_raw = _xml_value(xml, "dcterms:date") or _xml_value(xml, "dcterms:issued")
@@ -833,7 +836,6 @@ def _book_from_dcndl(xml: str) -> Optional[Book]:
             break
     author_reading = _clean_reading("; ".join(_xml_nested(xml, "dcterms:creator", "dcndl:transcription")))
     # 責任表示 in dc:creator, authority names kept when the counts match.
-    statement = _xml_value(xml, "dc:creator")
     contributors: list[tuple[str, str]] = []
     if statement:
         stated = parse_contributors(statement.replace(",", "、"))
