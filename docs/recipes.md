@@ -332,6 +332,39 @@ already sent; nothing is guessed. Japan Search records also write the
 metadata licence and 出典 credit line into the entry (BibTeX `copyright` /
 `note`, RIS `N1`, CSL `license` / `note`); see [japan-search.md](japan-search.md). NDL ISBN lookups use SRU so the book's language is filled in (OpenSearch usually omitted it; title search is still OpenSearch). When the source states the book's language (NDL, Google Books), it is stored as `Book.language` (BCP 47, `ja`) and written as biblatex `langid`, RIS `LA` and CSL `language`.
 
+## Cite a translation with its original title
+
+Many Japanese style guides want 原著名 for a translated book. NDL records
+it as a note, 「原タイトル: …」, together with the original language;
+hondana keeps both on `Book.original_title` / `Book.original_language`
+(nothing is guessed, and `dcndl:alternative` is not used because it can be
+any other title form). BibTeX gets biblatex `origtitle` / `origlanguage`,
+CSL-JSON gets `original-title`. RIS has no tag for it. Default `lookup()`
+asks NDL once when the first source (openBD) lists a translator but no
+original title.
+
+```python
+from hondana import lookup, to_bibtex
+
+# A compact NDL SRU body (trimmed from a live record for 9784915512377).
+sru = """<searchRetrieveResponse><records><record><recordData>
+<dcndl:BibResource>
+  <dcterms:title>ハリー・ポッターと賢者の石</dcterms:title>
+  <dc:creator>J.K.ローリング 作</dc:creator>
+  <dc:creator>松岡佑子 訳</dc:creator>
+  <dcterms:description>原タイトル: Harry Potter and the philosopher's stone</dcterms:description>
+  <dcndl:originalLanguage rdf:datatype="http://purl.org/dc/terms/ISO639-2">eng</dcndl:originalLanguage>
+  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/ISBN">4-915512-37-1</dcterms:identifier>
+</dcndl:BibResource>
+</recordData></record></records></searchRetrieveResponse>"""
+
+book = lookup("9784915512377", order=("ndl",), fetch=lambda url, params, timeout: (200, sru))
+assert book.original_title == "Harry Potter and the philosopher's stone"
+assert book.original_language == "en"
+assert "origtitle = {Harry Potter and the philosopher's stone}" in to_bibtex(book)
+assert "origlanguage = {english}" in to_bibtex(book)
+```
+
 ## Sort a reading list in 五十音順
 
 NDL and openBD send readings (katakana) for many titles and authors; they are

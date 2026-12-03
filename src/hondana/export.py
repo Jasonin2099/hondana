@@ -145,9 +145,12 @@ _LANGID = {
 }
 
 
-def _langid(book: Book) -> str:
-    """biblatex ``langid`` (babel name) from ``Book.language``, or the tag itself."""
-    tag = language_tag(book.language)
+def _langid(book: Book, language: str = "") -> str:
+    """biblatex ``langid`` (babel name) from ``Book.language``, or the tag itself.
+
+    ``language`` overrides it (used for ``origlanguage``).
+    """
+    tag = language_tag(language or book.language)
     if not tag:
         return ""
     primary = tag.split("-", 1)[0]
@@ -213,6 +216,11 @@ def to_bibtex(book: Book, *, readings: str = "") -> str:
     or converted. Unknown values raise ``ValueError``.
     """
     fields = [_bibtex_field("title", book.title)] if book.title else []
+    if book.original_title:  # biblatex: the title of a translated work in its own language
+        fields.append(_bibtex_field("origtitle", book.original_title))
+        origlang = _langid(book, book.original_language)
+        if origlang:
+            fields.append(_bibtex_field("origlanguage", origlang))
     who = people(book)
     for role, key in _BIBTEX_ROLES:
         if who.get(role):
@@ -247,7 +255,11 @@ def to_bibtex(book: Book, *, readings: str = "") -> str:
 
 
 def to_ris(book: Book) -> str:
-    """Render one book as a RIS record (``TY BOOK`` … ``ER``)."""
+    """Render one book as a RIS record (``TY BOOK`` … ``ER``).
+
+    RIS has no tag for the original title of a translation, so
+    ``Book.original_title`` is not written here (BibTeX and CSL have it).
+    """
     lines = ["TY  - BOOK"]
     if book.title:
         lines.append(f"TI  - {book.title}")
@@ -287,6 +299,8 @@ def to_csl(book: Book) -> Dict[str, Any]:
     item: Dict[str, Any] = {"id": citation_key(book), "type": "book"}
     if book.title:
         item["title"] = book.title
+    if book.original_title:
+        item["original-title"] = book.original_title
     who = people(book)
     for role, key in _CSL_ROLES:
         if who.get(role):

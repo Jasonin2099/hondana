@@ -142,6 +142,12 @@ class Book:
     #: Book language as BCP 47 (``ja``, ``en``, ``zh-CN``). From NDL
     #: ``dcterms:language`` (ISO 639-2 ``jpn``) or Google Books ``language``.
     language: str = ""
+    #: Original title of a translated work (NDL ``dcterms:description``
+    #: 「原タイトル: …」) and the language it was written in (NDL
+    #: ``dcndl:originalLanguage``, BCP 47). Never guessed; empty for books
+    #: the source does not mark as translations.
+    original_title: str = ""
+    original_language: str = ""
 
     def __bool__(self) -> bool:
         return bool(self.title)
@@ -168,7 +174,7 @@ class Book:
             if not d[k]:
                 del d[k]
         for k in ("title_reading", "author_reading", "series", "volume", "edition", "issued",
-                  "jpno", "ndl_bibid", "ncid", "language"):
+                  "jpno", "ndl_bibid", "ncid", "language", "original_title", "original_language"):
             if not d[k]:
                 del d[k]
         if self.contributors:
@@ -596,7 +602,8 @@ def _recording(fetch: Fetch, sink: "list[str]") -> Fetch:
 
 
 _MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc", "contributors", "title_reading", "author_reading",
-                 "series", "volume", "edition", "issued", "jpno", "ndl_bibid", "ncid", "language")
+                 "series", "volume", "edition", "issued", "jpno", "ndl_bibid", "ncid", "language",
+                 "original_title", "original_language")
 
 
 def _merge_books(books: "list[Book]") -> Book:
@@ -624,14 +631,14 @@ def _merge_books(books: "list[Book]") -> Book:
     return out
 
 
-def _roles_from_ndl(
+def _fill_from_ndl(
     book: Book,
     isbn: str,
     fetch: Fetch,
     timeouts: Optional["dict[str, float]"],
     on_error: Optional[Callable[[str, BaseException], None]],
 ) -> Book:
-    """Fill ``Book.contributors`` from NDL. On failure the book is unchanged."""
+    """Fill ``Book.contributors`` and the original title from NDL. On failure the book is unchanged."""
     f = fetch if not timeouts or "ndl" not in timeouts else _with_timeout(fetch, timeouts["ndl"])
     try:
         ndl = _ndl(isbn, f)
@@ -639,11 +646,23 @@ def _roles_from_ndl(
         if on_error:
             on_error("ndl", e)
         return book
-    if ndl and ndl.contributors:
+    used = False
+    if ndl and ndl.contributors and not book.contributors:
         book.contributors = ndl.contributors
-        if book.source and "NDL" not in book.source.split("+"):
-            book.source = f"{book.source}+NDL"
+        used = True
+    if ndl and ndl.original_title and not book.original_title:
+        book.original_title, book.original_language = ndl.original_title, ndl.original_language
+        used = True
+    if used and book.source and "NDL" not in book.source.split("+"):
+        book.source = f"{book.source}+NDL"
     return book
+
+
+def _wants_ndl(book: Book) -> bool:
+    """Roles are missing, or the book is a translation and has no original title yet."""
+    if not book.contributors:
+        return True
+    return not book.original_title and any(role == "translator" for _, role in book.contributors)
 
 
 def lookup(
@@ -669,11 +688,14 @@ def lookup(
 
     ``merge=True`` queries every source in ``order`` and fills missing fields from
     later ones (first non-empty wins per field). Default ``False`` keeps the
-    first-wins behaviour, except for contributor roles: when the winning
-    source has none and ``"ndl"`` is in ``order`` but has not been tried yet,
-    NDL is asked once to fill ``Book.contributors`` (openBD often leaves
-    them empty). If that request fails or NDL also has no roles, the original
-    record is kept. Other fields are not taken from NDL in this step.
+    first-wins behaviour, except for contributor roles and the original
+    title: when the winning source has no roles, or its roles include a
+    translator but it has no ``original_title``, and ``"ndl"`` is in
+    ``order`` but has not been tried yet, NDL is asked once to fill
+    ``Book.contributors`` (openBD often leaves them empty) and
+    ``Book.original_title`` / ``original_language``. If that request fails or
+    NDL has neither, the original record is kept. Other fields are not
+    taken from NDL in this step.
 
     ``"jpsearch"`` (Japan Search) is opt-in: ``order=(..., "jpsearch")``.
     It matches the ISBN exactly through the SPARQL endpoint, applies each
@@ -710,8 +732,8 @@ def lookup(
             if raw and last and b.raw is None:
                 b.raw = last[-1]
             if not merge:
-                if not b.contributors and not tried_ndl and "ndl" in order:
-                    b = _roles_from_ndl(b, isbn, fetch, timeouts, on_error)
+                if _wants_ndl(b) and not tried_ndl and "ndl" in order:
+                    b = _fill_from_ndl(b, isbn, fetch, timeouts, on_error)
                 return b
             found.append(b)
     if not found:
@@ -791,6 +813,34 @@ def _sru_record_xml(body: str) -> list[str]:
     return out
 
 
+_ORIGINAL_TITLE = re.compile(r"^原(?:タイトル|書名)\s*[:：]\s*(.+)$", re.S)
+
+
+def _ndl_original(xml: str) -> "tuple[str, str]":
+    """``(original title, language)`` of a translation in a dcndl record.
+
+    NDL writes the title as a note, ``<dcterms:description>原タイトル: Harry
+    Potter and the philosopher's stone</dcterms:description>``, and the
+    language in ``dcndl:originalLanguage`` (ISO 639-2). ``dcndl:alternative``
+    is not used: it can be any other title form, not only the original. The
+    language is kept only together with a title.
+    """
+    title = ""
+    for block in _xml_blocks(xml, "dcterms:description"):
+        m = _ORIGINAL_TITLE.match(_direct_text(block))
+        if m and m.group(1).strip():
+            title = " ".join(m.group(1).split())
+            break
+    if not title:
+        return "", ""
+    lang = ""
+    for block in _xml_blocks(xml, "dcndl:originalLanguage"):
+        lang = language_tag(_direct_text(block))
+        if lang:
+            break
+    return title, lang
+
+
 def _sru_ids(xml: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for attrs, value in re.findall(
@@ -845,6 +895,7 @@ def _book_from_dcndl(xml: str) -> Optional[Book]:
         elif stated:
             contributors = [(str(c.name), c.role) for c in stated]
     ids = _sru_ids(xml)
+    original_title, original_language = _ndl_original(xml)
     return Book(
         ids.get("isbn", ""),
         title,
@@ -861,6 +912,8 @@ def _book_from_dcndl(xml: str) -> Optional[Book]:
         edition=_xml_value(xml, "dcndl:edition"),
         issued=issued_month(issued_raw),
         language=_ndl_language(xml),
+        original_title=original_title,
+        original_language=original_language,
         jpno=ids.get("jpno", ""),
         ndl_bibid=ids.get("ndl_bibid", ""),
         ncid=ids.get("ncid", ""),

@@ -207,14 +207,15 @@ def test_default_lookup_fills_translator_from_ndl():
 
 
 def test_ndl_not_asked_when_openbd_already_has_roles():
+    """Roles present and no translator (so no original title to look for): one request."""
     payload = [{"summary": {"title": "某書", "author": "甲 乙"},
                 "onix": {"DescriptiveDetail": {"Contributor": [
                     {"ContributorRole": ["A01"], "PersonName": {"content": "甲"}},
-                    {"ContributorRole": ["B06"], "PersonName": {"content": "乙"}},
+                    {"ContributorRole": ["A12"], "PersonName": {"content": "乙"}},
                 ]}}}]
     calls = []
     b = lookup(READABLE_ISBN, fetch=_log({"openbd": (200, json.dumps(payload)), "ndl": READABLE_NDL}, calls))
-    assert b.contributors == [("甲", "author"), ("乙", "translator")]
+    assert b.contributors == [("甲", "author"), ("乙", "illustrator")]
     assert b.source == "openBD" and len(calls) == 1
 
 
