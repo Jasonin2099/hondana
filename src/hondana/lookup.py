@@ -36,7 +36,7 @@ from .isbn import to_isbn13
 from .fold import fold, gojuon_key
 from .names import parse_contributors, parse_names
 
-__all__ = ["Book", "issued_month", "language_tag", "lookup", "lookup_id", "lookup_many", "search", "SOURCES", "Fetch", "urllib_fetch", "cached"]
+__all__ = ["Book", "RateLimited", "issued_month", "language_tag", "lookup", "lookup_id", "lookup_many", "search", "SOURCES", "Fetch", "urllib_fetch", "cached"]
 
 # fetch(url, params, timeout) -> (status_code, body_text)
 Fetch = Callable[[str, Dict[str, Any], float], Tuple[int, str]]
@@ -661,6 +661,54 @@ SOURCES: "dict[str, Source]" = {"openbd": _openbd, "ndl": _ndl, "google": _googl
 DEFAULT_ORDER = ("openbd", "ndl", "google", "openlibrary")
 
 
+class RateLimited(Exception):
+    """NDL answered HTTP 429 (its limit on simultaneous requests).
+
+    Passed to ``on_error("ndl", …)`` when a request is retried and again
+    when the retry is refused too; it is never raised.
+    """
+
+
+#: Seconds to wait before the one retry of an NDL request that got HTTP 429.
+#: NDL's 429 carries no ``Retry-After`` header (checked 2026-12-03) and
+#: ``fetch`` only returns status and body, so the wait is fixed and short.
+RETRY_WAIT = 3.0
+_NDL_API = "https://ndlsearch.ndl.go.jp/"
+
+
+def _sleep_for_retry(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+def _polite(
+    fetch: Fetch,
+    retry: bool,
+    on_error: Optional[Callable[[str, BaseException], None]],
+) -> Fetch:
+    """``fetch`` that retries an NDL request once after HTTP 429.
+
+    Only NDL Search requests are retried, once each; every other source and
+    status passes through untouched. ``on_error("ndl", RateLimited)`` says so
+    before the wait and again if the retry is refused too.
+    """
+    if not retry:
+        return fetch
+
+    def wrapped(url: str, params: "dict[str, Any]", timeout: float) -> "tuple[int, str]":
+        res = fetch(url, params, timeout)
+        if res[0] != 429 or not url.startswith(_NDL_API):
+            return res
+        if on_error:
+            on_error("ndl", RateLimited(f"NDL answered HTTP 429; retrying once after {RETRY_WAIT:g} s"))
+        _sleep_for_retry(RETRY_WAIT)
+        res = fetch(url, params, timeout)
+        if res[0] == 429 and on_error:
+            on_error("ndl", RateLimited("NDL still answers HTTP 429; giving up"))
+        return res
+
+    return wrapped
+
+
 def _with_timeout(fetch: Fetch, timeout: float) -> Fetch:
     return lambda url, params, _ignored: fetch(url, params, timeout)
 
@@ -749,6 +797,7 @@ def lookup(
     merge: bool = False,
     jpsearch_policy: Optional[Any] = None,
     on_skip: Optional[Callable[[str, str], None]] = None,
+    retry: bool = True,
 ) -> Optional[Book]:
     """Look an ISBN up. Returns ``None`` for an invalid ISBN or when no source knows it.
 
@@ -775,10 +824,15 @@ def lookup(
     database's terms (``jpsearch_policy``, ``on_skip`` as in :func:`search`)
     and fills ``Book.licence`` / ``Book.attribution``; with ``merge=True``
     the credit line is kept when one of its fields was used.
+
+    An NDL request answered with HTTP 429 (NDL limits simultaneous requests)
+    is repeated once after :data:`RETRY_WAIT` seconds, and ``on_error`` gets a
+    :class:`RateLimited` for it; ``retry=False`` turns that off.
     """
     isbn = to_isbn13(raw_isbn, strict=True)
     if not isbn:
         return None
+    fetch = _polite(fetch, retry, on_error)
     unknown = set(timeouts or ()) - set(SOURCES) - {"jpsearch"}
     if unknown:
         raise ValueError(f"unknown source(s) in timeouts: {', '.join(sorted(unknown))}")
@@ -1138,6 +1192,7 @@ def lookup_id(
     on_error: Optional[Callable[[str, BaseException], None]] = None,
     timeouts: Optional["dict[str, float]"] = None,
     raw: bool = False,
+    retry: bool = True,
 ) -> Optional[Book]:
     """Look a book up by JP番号, NDLBibID or NCID (exactly one of them).
 
@@ -1151,6 +1206,8 @@ def lookup_id(
     ``raw=True`` keeps the source body on ``Book.raw``. A missing or
     unknown identifier returns ``None``. CiNii's application-ID request
     is the same as the ISBN source: set ``HONDANA_CINII_APPID`` to send one.
+    An NDL request answered with HTTP 429 is repeated once (``retry=False``
+    turns that off), as in :func:`lookup`.
     """
     kind, value = "", ""
     if jpno or ndl_bibid or ncid:
@@ -1161,6 +1218,7 @@ def lookup_id(
     else:
         raise ValueError("lookup_id needs exactly one of jpno, ndl_bibid, ncid")
 
+    fetch = _polite(fetch, retry, on_error)
     if kind == "jpno":
         ident = _norm_jpno(value)
         if not ident:
@@ -1227,11 +1285,13 @@ def lookup_many(
     sleep: Callable[[float], None] = time.sleep,
     jpsearch_policy: Optional[Any] = None,
     on_skip: Optional[Callable[[str, str], None]] = None,
+    retry: bool = True,
 ) -> "list[Optional[Book]]":
     """Look up many ISBNs; one ``Book|None`` per input, preserving order.
 
     ``rate`` is the minimum seconds between successive lookups (``0`` = no delay).
-    ``sleep`` is injectable for tests. All other kwargs are forwarded to ``lookup``.
+    ``sleep`` is injectable for tests. All other kwargs are forwarded to ``lookup``
+    (including ``retry``: an NDL HTTP 429 is repeated once, on top of ``rate``).
     """
     order_t = tuple(order)
     out: "list[Optional[Book]]" = []
@@ -1249,6 +1309,7 @@ def lookup_many(
                 merge=merge,
                 jpsearch_policy=jpsearch_policy,
                 on_skip=on_skip,
+                retry=retry,
             )
         )
     return out
@@ -1510,6 +1571,7 @@ def search(
     raw: bool = False,
     jpsearch_policy: Optional[Any] = None,
     on_skip: Optional[Callable[[str, str], None]] = None,
+    retry: bool = True,
 ) -> "list[Book]":
     """Search by title or author, without an ISBN.
 
@@ -1529,7 +1591,12 @@ def search(
     you show the record in another form. ``on_skip(database_id, reason)`` reports the Japan
     Search databases left out. A book found by an earlier source (same
     ISBN or same folded title + author) is kept from that source.
+
+    An NDL request answered with HTTP 429 is repeated once after
+    :data:`RETRY_WAIT` seconds (``retry=False`` turns that off), as in
+    :func:`lookup`.
     """
+    fetch = _polite(fetch, retry, on_error)
     query, title, author = (query or "").strip(), (title or "").strip(), (author or "").strip()
     if not (query or title or author):
         raise ValueError("search needs a query, title or author")

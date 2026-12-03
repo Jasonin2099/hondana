@@ -255,6 +255,7 @@ def _cmd_lookup(a: argparse.Namespace) -> int:
                 ndl_bibid=id_given.get("ndl_bibid", ""),
                 ncid=id_given.get("ncid", ""),
                 on_error=lambda n, e: print(f"# {n}: {type(e).__name__}", file=sys.stderr),
+                retry=getattr(a, "retry", True),
             )
         except ValueError as e:
             print(str(e), file=sys.stderr)
@@ -275,6 +276,7 @@ def _cmd_lookup(a: argparse.Namespace) -> int:
             on_error=lambda n, e: print(f"# {n}: {type(e).__name__}", file=sys.stderr),
             jpsearch_policy=_jp_policy(a, order),
             on_skip=_print_skip,
+            retry=getattr(a, "retry", True),
         )
     found = [b for b in books if b]
     missing = [isbn for isbn, b in zip(isbns, books) if b is None]
@@ -326,6 +328,7 @@ def _cmd_search(a: argparse.Namespace) -> int:
             on_error=lambda n, e: print(f"# {n}: {type(e).__name__}", file=sys.stderr),
             jpsearch_policy=policy,
             on_skip=_print_skip,
+            retry=getattr(a, "retry", True),
         )
     except ValueError as e:
         print(str(e), file=sys.stderr)
@@ -505,6 +508,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     l.add_argument("--rate", type=float, default=0.5, metavar="SECONDS",
                    help="minimum seconds between lookups (default 0.5; be kind to free APIs)")
     l.add_argument("--merge", action="store_true", help="fill missing fields from later sources")
+    l.add_argument("--no-retry", dest="retry", action="store_false",
+                   help="do not repeat an NDL request that got HTTP 429 (default: repeat it once after 3 s)")
     l.add_argument(
         "--source", action="append", choices=("openbd", "ndl", "google", "openlibrary", "cinii", "jpsearch"),
         metavar="NAME",
@@ -561,6 +566,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("--title", default="", help="search this title")
     s.add_argument("--author", default="", help="search this author / creator")
     s.add_argument("--limit", type=int, default=10, metavar="N", help="maximum hits (default 10)")
+    s.add_argument("--no-retry", dest="retry", action="store_false",
+                   help="do not repeat an NDL request that got HTTP 429 (default: repeat it once after 3 s)")
     s.add_argument(
         "--source", action="append", choices=("ndl", "openlibrary", "jpsearch"), metavar="NAME",
         help="search this source (repeatable; ndl, openlibrary, jpsearch; default: ndl + openlibrary). "

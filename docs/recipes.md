@@ -12,6 +12,7 @@ Python block on this page runs offline as written and is executed by
 - [Look up a book with no ISBN](#look-up-a-book-with-no-isbn)
 - [From the shell](#from-the-shell)
 - [Export a reference list](#export-a-reference-list)
+- [When NDL says HTTP 429](#when-ndl-says-http-429)
 - [Sort a reading list in 五十音順](#sort-a-reading-list-in-五十音順)
 - [Read an exported list back in](#read-an-exported-list-back-in)
 
@@ -372,6 +373,31 @@ assert book.original_title == "Harry Potter and the philosopher's stone"
 assert book.original_language == "en"
 assert "origtitle = {Harry Potter and the philosopher's stone}" in to_bibtex(book)
 assert "origlanguage = {english}" in to_bibtex(book)
+```
+
+## When NDL says HTTP 429
+
+NDL Search limits simultaneous requests and answers `429` (a text/xml body,
+no `Retry-After`). `lookup()`, `lookup_id()`, `lookup_many()` and `search()`
+repeat that one NDL request once after `hondana.lookup.RETRY_WAIT` (3 s);
+other sources are never retried, and `cached()` does not store a 429. `on_error`
+gets a `RateLimited` before the wait and again if the retry is refused, so
+you can log it. `retry=False` (CLI: `--no-retry`) turns it off, and
+`lookup_many(rate=…)` still spaces the lookups.
+
+```python
+from hondana import RateLimited, lookup
+
+sru = """<searchRetrieveResponse><records><record><recordData>
+<dcndl:BibResource><dcterms:title>吾輩は猫である</dcterms:title></dcndl:BibResource>
+</recordData></record></records></searchRetrieveResponse>"""
+answers = iter([(429, ""), (200, sru)])
+notes = []
+
+book = lookup("9784003101018", order=("ndl",), fetch=lambda url, params, timeout: next(answers),
+              on_error=lambda source, err: notes.append((source, err)))   # waits 3 s once
+assert book.title == "吾輩は猫である"
+assert notes[0][0] == "ndl" and isinstance(notes[0][1], RateLimited)
 ```
 
 ## Sort a reading list in 五十音順

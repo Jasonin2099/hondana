@@ -140,7 +140,8 @@ one SRU title + creator query.
       #19 has to drop it from BibTeX. Keep which person each reading belongs
       to (ONIX `Contributor`, SRU `foaf:Agent`), so `sort_key()` and the
       `yomi` / `sortname` exports can use the readings that are there.
-- [ ] **Be polite on HTTP 429.** NDL answered 429 to a few quick requests
+- [x] **Be polite on HTTP 429.** (Done with a fixed 3 s wait: NDL's 429 has no
+      `Retry-After`, and `fetch` cannot return headers.) NDL answered 429 to a few quick requests
       while checking this batch; today that source is just skipped and the
       book may come back empty. Retry once after `Retry-After` (capped, e.g.
       10 s; off with `retry=False`), and say so in `on_error`. `lookup_many`
