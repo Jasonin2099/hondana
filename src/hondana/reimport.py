@@ -17,7 +17,8 @@ What is understood:
   bare numbers (and the month macros ``jan`` … ``dec``); ``author`` split on ``and`` (likewise ``editor``,
   ``translator``, ``illustrator``, ``editora``); ``series``, ``volume``,
   ``edition``; ``month`` (or a biblatex ``date``); ``yomi`` (author
-  reading, pBibTeX) and biblatex ``sortname`` / ``sorttitle``; ``langid``
+  reading, pBibTeX) and biblatex ``sortname`` / ``sorttitle`` (the ``yomi`` list
+  is tied back to the author names when it has one entry per author); ``langid``
   (or ``language``); ``origtitle`` / ``origlanguage`` (original title of a
   translation); the escapes ``to_bibtex`` writes
   are undone and remaining case-protecting braces dropped; ``copyright`` is
@@ -148,6 +149,7 @@ def _book(
     language: str = "",
     original_title: str = "",
     original_language: str = "",
+    person_readings: Optional[List[Tuple[str, str]]] = None,
 ) -> Book:
     authors = [a.strip() for a in authors if a.strip()]
     others = [(n.strip(), r) for n, r in (others or []) if n.strip()]
@@ -163,6 +165,7 @@ def _book(
         issued=_issued(_year(year), month),
         title_reading=(title_reading or "").strip(),
         author_reading=(author_reading or "").strip(),
+        person_readings=[(n.strip(), r.strip()) for n, r in (person_readings or []) if n.strip() and r.strip()],
         language=_language(language),
         original_title=(original_title or "").strip(),
         original_language=_language(original_language) if (original_title or "").strip() else "",
@@ -235,6 +238,12 @@ def _bibtex_reading_list(value: str) -> str:
     return "; ".join(parts)
 
 
+def _paired_readings(names: List[str], reading: str) -> List[Tuple[str, str]]:
+    """``(name, reading)`` when ``reading`` (``"; "`` list) has one entry per name."""
+    parts = [p for p in (reading or "").split("; ") if p]
+    return list(zip(names, parts)) if parts and len(parts) == len(names) else []
+
+
 def from_bibtex(text: str) -> List[Book]:
     """Books from BibTeX entries (the subset ``to_bibtex`` writes; see module doc)."""
     books: List[Book] = []
@@ -257,6 +266,10 @@ def from_bibtex(text: str) -> List[Book]:
         if fields.get("editora"):
             role = "supervisor" if fields.get("editoratype", "collaborator") == "collaborator" else "editor"
             others += [(n, role) for n in names("editora")]
+        reading = _bibtex_reading_list(fields.get("sortname", "") or fields.get("yomi", ""))
+        # yomi / sortname hold one reading per author (per other person for a
+        # book with no author), so they can be tied back to those names.
+        paired = _paired_readings(names("author") or [n for n, _ in others], reading)
         books.append(_book(
             "bibtex", fields.get("title", ""), names("author"), fields.get("publisher", ""),
             fields.get("year", "") or fields.get("date", ""), fields.get("isbn", ""),
@@ -264,9 +277,10 @@ def from_bibtex(text: str) -> List[Book]:
             fields.get("series", ""), fields.get("volume", ""), fields.get("edition", ""),
             fields.get("month", "") or _date_month(fields.get("date", "")),
             fields.get("sorttitle", ""),
-            _bibtex_reading_list(fields.get("sortname", "") or fields.get("yomi", "")),
+            reading,
             fields.get("langid", "") or fields.get("language", ""),
             fields.get("origtitle", ""), fields.get("origlanguage", ""),
+            paired,
         ))
     return books
 

@@ -134,7 +134,7 @@ one SRU title + creator query.
       `title="…" AND creator="…"` (checked: 790 hits for 吾輩は猫である /
       夏目, so ranking and `limit` stay as they are). One dcndl parser for
       both paths.
-- [ ] **Readings per person.** openBD and NDL often read the translator but
+- [x] **Readings per person.** openBD and NDL often read the translator but
       not the author (Rowling has no reading, 松岡佑子 does), so today
       `author_reading` is a shorter list that cannot be matched to names and
       #19 has to drop it from BibTeX. Keep which person each reading belongs

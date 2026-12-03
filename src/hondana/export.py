@@ -165,13 +165,23 @@ def _credits(book: Book) -> tuple[str, str]:
 def _reading_names(book: Book) -> str:
     """Author readings, joined the way BibTeX joins authors (`` and ``).
 
-    Sources often read only some of the people (openBD and NDL give no
-    reading for Rowling but one for her translator), so a reading list
-    shorter than ``Book.author`` cannot be matched to names and is left
-    out, as in :meth:`Book.sort_key`. When it does match, only the people
-    exported as ``author`` keep their reading (translators are not sorted
-    on), unless the book has no author at all.
+    With ``Book.person_readings`` each exported author is looked up by name,
+    so a source that reads only some people (NDL reads the translator 松岡佑子
+    but not J.K. Rowling) still gives a usable ``yomi`` when every author
+    exported is covered, and a translator's reading is never used for an
+    author. If one author has no reading the list is left out: BibTeX needs
+    one reading per author, in order, and nothing is guessed. A book with no
+    author at all (editors only) uses its other people.
+
+    Without ``person_readings`` (older records, files read back) the plain
+    ``Book.author_reading`` list is used, only when it has one reading per
+    name, as in :meth:`Book.sort_key`.
     """
+    if book.person_readings:
+        who = people(book)
+        group = who.get("author") or [n for role in who for n in who[role]]
+        found = [book.reading_of(str(n)) for n in group]
+        return " and ".join(found) if group and all(found) else ""
     parts = [p.strip() for p in (book.author_reading or "").split(";") if p.strip()]
     names = parse_names(book.author)
     if not parts or not names:

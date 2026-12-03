@@ -397,6 +397,24 @@ by_author = sorted(books, key=lambda b: b.sort_key("author"))
 assert [b.title for b in by_author] == ["羅生門", "坊っちゃん", "吾輩は猫である"]
 ```
 
+Sources often read only some of the people on a book (NDL reads the
+translator 松岡佑子 but not J.K. Rowling, or reads 夏目漱石 but not his
+English translator). `Book.person_readings` keeps *whose* reading each one
+is, so `reading_of(name)` finds it, `sort_key("author")` uses the first
+author's own reading (never a translator's) and `to_bibtex(readings="yomi")`
+writes `yomi` whenever every author has one. `Book.author_reading` stays the
+plain joined list.
+
+```python
+from hondana import Book
+
+neko = Book("", "I am a cat", author="夏目, 漱石; Turner, Aiko",
+            contributors=[("夏目, 漱石", "author"), ("Turner, Aiko", "translator")],
+            person_readings=[("夏目, 漱石", "ナツメ, ソウセキ")])
+assert neko.reading_of("夏目漱石") == "ナツメ, ソウセキ" and neko.reading_of("Turner, Aiko") == ""
+assert "yomi = {ナツメ, ソウセキ}" in neko.to_bibtex(readings="yomi")
+```
+
 ## Read an exported list back in
 
 `loads()` (and `from_bibtex` / `from_ris` / `from_csl`) read the files the
