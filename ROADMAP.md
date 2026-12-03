@@ -108,11 +108,11 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
-## Batch 7 (approved 2026-12-03)
+## Batch 7 (approved 2026-12-03 and released as 0.6.0)
 
 Drafted 2026-12-03 after Batch 6 and #19 and approved as written the same
-day (all four items, in the order below); the release waits until the batch
-is done and needs its own OK. Same theme: get what the sources already send
+day (all four items, in the order below). Released as 0.6.0 together with
+Batch 6. Same theme: get what the sources already send
 right for people who cite Japanese books; no new sources. Checked against live NDL SRU responses
 (9784915512377 ハリー・ポッターと賢者の石, 9784873115658 リーダブルコード) and
 one SRU title + creator query.
@@ -147,13 +147,15 @@ one SRU title + creator query.
       10 s; off with `retry=False`), and say so in `on_error`. `lookup_many`
       keeps its `rate`.
 
+- [x] Release 0.6.0 (GitHub Release → PyPI)
+
 Still out of scope: citation formatting (pandoc / citeproc), Calil
 holdings, general BibTeX / RIS parsing, ISSN, new metadata sources.
 
-## Batch 6 (approved 2026-12-01)
+## Batch 6 (approved 2026-12-01 and released as 0.6.0)
 
 Drafted 2026-12-01 and approved as written the same day; items are done in
-the order below. A release still needs its own OK. Python 3.9 stays in CI
+the order below. Released as 0.6.0 together with Batch 7. Python 3.9 stays in CI
 (the current minimum after #11). Same theme as Batch 5: use what the sources
 already send and help people who cite Japanese books, no new metadata sources.
 Checked against a live NDL SRU response (JP番号 90035836, 吾輩は猫である).

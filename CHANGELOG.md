@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-12-03
+
+Batch 6 and Batch 7: language, lookup by JP番号 / NDLBibID / NCID, optional
+BibTeX readings, the original title of translations, NDL title search
+through SRU, readings kept per person, and one retry on HTTP 429. NDL ISBN
+lookups (and now title search) use SRU. Python 3.9 is the new minimum.
 
 ### Added
 
@@ -113,6 +118,8 @@
   松岡佑子 but not Rowling, so `yomi = {マツオカ, ユウコ}` sorted the book
   under マ). Readings are now written only when there is one per person, as
   `sort_key()` already did, and only for the people in `author`.
+
+Install: `pip install hondana-ja==0.6.0`.
 
 ## 0.5.0 — 2026-11-29
 
