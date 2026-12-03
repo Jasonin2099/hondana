@@ -125,8 +125,11 @@ one SRU title + creator query.
       CSL `original-title`, biblatex `origtitle` / `origlanguage`;
       `loads()` reads them back. Many Japanese style guides want 原著名 for
       translated books.
-- [ ] **NDL title search through SRU.** `search()` still uses OpenSearch,
-      so search results lack `language` and miss what #18 and #19 fixed for
+- [x] **NDL title search through SRU.** Done, with one change to the plan: SRU
+      has no relevance order (default: by title), so a window of 50–100
+      records is ranked locally with `fold()` and OpenSearch stays as the
+      fallback when SRU fails. `search()` used OpenSearch,
+      so search results lacked `language` and miss what #18 and #19 fixed for
       ISBN lookups (all 責任表示, readings per person). SRU answers
       `title="…" AND creator="…"` (checked: 790 hits for 吾輩は猫である /
       夏目, so ranking and `limit` stay as they are). One dcndl parser for

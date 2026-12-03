@@ -151,8 +151,14 @@ For real runs:
 
 When you do not have an ISBN, `search()` queries NDL Search and Open Library
 and ranks the hits with `fold()`, so typographic variants of the same title
-float to the top. A tiny fake stands in for the network here, as in the other
-recipes.
+float to the top. NDL is asked through SRU, the same API and the same record
+as the ISBN lookup, so search hits carry `language`, every 責任表示 (a
+translator is a translator, not an author), readings per person and the
+original title of a translation. SRU has no relevance order (its default is
+by title), so hondana fetches a window of up to 100 records and ranks them
+itself before cutting to `limit`; OpenSearch is only used when SRU fails
+(timeout, HTTP 429, 5xx). A tiny fake stands in for the network here, as in
+the other recipes.
 
 ```python
 import json
@@ -160,13 +166,16 @@ from hondana import search
 
 def fake_fetch(url, params, timeout):
     if "ndlsearch" in url:
-        return 200, """<rss><item>
-            <title>吾輩は猫である</title>
-            <dc:creator>夏目, 漱石</dc:creator>
-            <dc:publisher>岩波書店</dc:publisher>
-            <dcterms:issued>1990</dcterms:issued>
-            <dc:identifier>ISBN 978-4-00-310101-8</dc:identifier>
-        </item></rss>"""
+        assert params["query"] == 'anywhere="吾輩は猫である"'
+        return 200, """<searchRetrieveResponse><records><record><recordData>
+        <dcndl:BibResource>
+          <dcterms:title>吾輩は猫である</dcterms:title>
+          <dcterms:creator><foaf:Agent><foaf:name>夏目, 漱石, 1867-1916</foaf:name></foaf:Agent></dcterms:creator>
+          <dcterms:publisher><foaf:Agent><foaf:name>岩波書店</foaf:name></foaf:Agent></dcterms:publisher>
+          <dcterms:issued>1990</dcterms:issued>
+          <dcterms:language>jpn</dcterms:language>
+          <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/ISBN">978-4-00-310101-8</dcterms:identifier>
+        </dcndl:BibResource></recordData></record></records></searchRetrieveResponse>"""
     if "openlibrary.org/search" in url:
         return 200, json.dumps({"docs": [
             {"title": "I Am a Cat", "author_name": ["Natsume Soseki"],
@@ -176,7 +185,7 @@ def fake_fetch(url, params, timeout):
 
 hits = search("吾輩は猫である", fetch=fake_fetch, limit=5)
 assert hits[0].title == "吾輩は猫である" and hits[0].source == "NDL"
-assert hits[0].isbn == "9784003101018"
+assert hits[0].isbn == "9784003101018" and hits[0].language == "ja"
 assert any(h.title == "I Am a Cat" for h in hits)
 ```
 
@@ -330,7 +339,7 @@ LaTeX (off by default), pass `to_bibtex(book, readings="yomi")` for pBibTeX
 flag on the CLI: `--readings yomi`. The readings are the ones the source
 already sent; nothing is guessed. Japan Search records also write the
 metadata licence and 出典 credit line into the entry (BibTeX `copyright` /
-`note`, RIS `N1`, CSL `license` / `note`); see [japan-search.md](japan-search.md). NDL ISBN lookups use SRU so the book's language is filled in (OpenSearch usually omitted it; title search is still OpenSearch). When the source states the book's language (NDL, Google Books), it is stored as `Book.language` (BCP 47, `ja`) and written as biblatex `langid`, RIS `LA` and CSL `language`.
+`note`, RIS `N1`, CSL `license` / `note`); see [japan-search.md](japan-search.md). NDL ISBN lookups and title / author search use SRU so the book's language is filled in (OpenSearch usually omitted it; it is only the search fallback now). When the source states the book's language (NDL, Google Books), it is stored as `Book.language` (BCP 47, `ja`) and written as biblatex `langid`, RIS `LA` and CSL `language`.
 
 ## Cite a translation with its original title
 

@@ -4,6 +4,19 @@
 
 ### Added
 
+- **NDL title search through SRU.** `search()` / `hondana search` ask NDL
+  with `anywhere="…"` or `title="…" AND creator="…"` (terms quoted, so AND /
+  OR inside a title are not operators) instead of OpenSearch, so hits carry
+  the same fields as an ISBN lookup: `language`, every 責任表示 in
+  `contributors` with their roles, readings
+  per person, series / edition, `original_title`, JP番号. SRU has no
+  relevance order (default: by title; the exact title can be hundreds of hits
+  down), so hondana asks for a window of `5 × limit` records (50 to 100,
+  up to about 450 KB), ranks it with `fold()` as before and cuts to `limit`.
+  OpenSearch is the fallback when SRU times out or answers with an error
+  status (HTTP 429, 5xx); a search with no hits does not fall back. Result
+  order can differ from 0.5.x for the same query (checked live: 人間失格 /
+  太宰 now lists the exact titles first).
 - **Original title of translations.** NDL's 「原タイトル: …」 note and
   `dcndl:originalLanguage` are kept on `Book.original_title` /
   `Book.original_language` (BCP 47, `en`) instead of being dropped; only
@@ -27,7 +40,7 @@
   titles whose language is English or unset, so English titles in a mixed
   list stay styled right. ISBN lookups at NDL now use SRU so this field is
   actually filled; OpenSearch usually omitted ``dcterms:language``. Title
-  search is unchanged (still OpenSearch).
+  search follows (see "NDL title search" below).
 - **Lookup without an ISBN.** `lookup_id(jpno=… | ndl_bibid=… | ncid=…)`
   (exactly one) looks a book up by JP番号 or NDLBibID through NDL SRU, or
   by NCID through CiNii Books, and returns the same `Book` as `lookup()`.

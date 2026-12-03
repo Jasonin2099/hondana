@@ -349,9 +349,10 @@ def test_search_source_is_opt_in_and_other_books_unchanged():
 
 
 def test_search_source_earlier_source_wins_same_isbn():
-    ndl = (200, """<?xml version="1.0"?><rss><channel><item><title>吾輩は猫である</title>
-<dc:creator>夏目漱石</dc:creator><dc:identifier xsi:type="dcndl:ISBN">978-4-00-310101-8</dc:identifier>
-</item></channel></rss>""")
+    ndl = (200, """<searchRetrieveResponse><records><record><recordData><dcndl:BibResource>
+<dcterms:title>吾輩は猫である</dcterms:title><dc:creator>夏目漱石</dc:creator>
+<dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/ISBN">978-4-00-310101-8</dcterms:identifier>
+</dcndl:BibResource></recordData></record></records></searchRetrieveResponse>""")
     routes = {
         "/database/search": (200, json.dumps(DATABASES)),
         "/organization/search": (200, json.dumps(ORGS)),

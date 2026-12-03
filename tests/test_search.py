@@ -8,7 +8,7 @@ from hondana.lookup import _openbd_classifiers
 
 ISBN = "9784003101018"
 
-NDL_SEARCH = (200, """<?xml version="1.0"?><rss><channel>
+NDL_OPENSEARCH = (200, """<?xml version="1.0"?><rss><channel>
 <item>
   <title>吾輩は猫である</title>
   <dc:creator>夏目, 漱石</dc:creator>
@@ -23,6 +23,26 @@ NDL_SEARCH = (200, """<?xml version="1.0"?><rss><channel>
   <dcterms:issued>2001</dcterms:issued>
 </item>
 </channel></rss>""")
+
+def _sru(*bibs):
+    recs = "".join("<record><recordData>%s</recordData></record>" % b for b in bibs)
+    return (200, "<searchRetrieveResponse><numberOfRecords>%d</numberOfRecords><records>%s</records>"
+                 "</searchRetrieveResponse>" % (len(bibs), recs))
+
+
+NDL_SEARCH = _sru("""<dcndl:BibResource>
+  <dcterms:title>吾輩は猫である</dcterms:title>
+  <dcterms:creator><foaf:Agent><foaf:name>夏目, 漱石, 1867-1916</foaf:name></foaf:Agent></dcterms:creator>
+  <dcterms:publisher><foaf:Agent><foaf:name>岩波書店</foaf:name></foaf:Agent></dcterms:publisher>
+  <dcterms:issued rdf:datatype="http://purl.org/dc/terms/W3CDTF">1990</dcterms:issued>
+  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/ISBN">978-4-00-310101-8</dcterms:identifier>
+  <dcterms:language rdf:datatype="http://purl.org/dc/terms/ISO639-2">jpn</dcterms:language>
+</dcndl:BibResource>""", """<dcndl:BibResource>
+  <dcterms:title>続・吾輩は猫である 案内</dcterms:title>
+  <dc:creator>別人</dc:creator>
+  <dcterms:publisher><foaf:Agent><foaf:name>某社</foaf:name></foaf:Agent></dcterms:publisher>
+  <dcterms:issued rdf:datatype="http://purl.org/dc/terms/W3CDTF">2001</dcterms:issued>
+</dcndl:BibResource>""")
 
 OL_SEARCH = (200, json.dumps({
     "docs": [
@@ -83,16 +103,17 @@ def test_search_title_author_params_and_limit():
     )
     assert len(books) == 1
     ndl = [c for c in calls if "ndlsearch" in c[0]][0]
-    assert ndl[1]["title"] == "吾輩は猫である" and ndl[1]["creator"] == "夏目漱石"
-    assert "any" not in ndl[1]
+    assert ndl[0] == "https://ndlsearch.ndl.go.jp/api/sru"
+    assert ndl[1]["query"] == 'title="吾輩は猫である" AND creator="夏目漱石"'
+    assert ndl[1]["recordSchema"] == "dcndl" and ndl[1]["onlyBib"] == "true"
 
 
-def test_search_query_uses_any_and_q():
+def test_search_query_uses_anywhere_and_q():
     calls = []
     search("猫", fetch=fake({"ndlsearch": NDL_SEARCH, "openlibrary.org/search": OL_SEARCH}, calls))
     ndl = [c for c in calls if "ndlsearch" in c[0]][0]
     ol = [c for c in calls if "openlibrary.org/search" in c[0]][0]
-    assert ndl[1]["any"] == "猫"
+    assert ndl[1]["query"] == 'anywhere="猫"'
     assert ol[1]["q"] == "猫"
 
 
