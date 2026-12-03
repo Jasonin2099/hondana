@@ -4,6 +4,16 @@
 
 ### Added
 
+- **One retry on NDL HTTP 429.** NDL Search limits simultaneous requests and
+  answers 429, which used to make a lookup or search silently come back
+  empty. `lookup()`, `lookup_id()`, `lookup_many()` and `search()` now repeat
+  such an NDL request once after `hondana.lookup.RETRY_WAIT` (3 s); other
+  sources are not retried and `cached()` still does not store a 429.
+  `on_error("ndl", RateLimited(…))` is called before the wait and again if the
+  retry is refused too (`RateLimited` is exported from `hondana`; it is never
+  raised). `retry=False` / CLI `--no-retry` turns it off. The wait is fixed
+  because NDL sends no `Retry-After` (checked 2026-12-03) and `fetch` only
+  returns status and body. `lookup_many(rate=…)` is unchanged.
 - **Readings per person.** `Book.person_readings` is a list of
   `(name, reading)` for each person the source read (NDL `foaf:Agent` +
   `dcndl:transcription`, openBD ONIX `PersonName` + `collationkey`), with the

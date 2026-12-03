@@ -90,7 +90,8 @@ def test_opensearch_is_used_when_sru_fails(sru):
     calls = []
     hits = search("ハリー", sources=("ndl",), fetch=_fake(sru, calls=calls))
     assert [h.title for h in hits] == ["ハリー・ポッターと賢者の石"]
-    assert "/api/sru" in calls[0][0] and "/api/opensearch" in calls[1][0]
+    urls = [c[0] for c in calls]
+    assert "/api/sru" in urls[0] and "/api/opensearch" in urls[-1]
 
 
 def test_no_fallback_when_sru_answers_with_no_hits():
