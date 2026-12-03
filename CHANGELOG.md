@@ -4,6 +4,22 @@
 
 ### Added
 
+- **Readings per person.** `Book.person_readings` is a list of
+  `(name, reading)` for each person the source read (NDL `foaf:Agent` +
+  `dcndl:transcription`, openBD ONIX `PersonName` + `collationkey`), with the
+  names written as in `contributors`; `Book.reading_of(name)` looks one up
+  (spacing, commas, width and old / new forms ignored). `author_reading`
+  stays as it was (a plain list, for old code and files). Before, a source
+  that read only some people (NDL reads 松岡佑子 but not J.K. Rowling, or
+  reads 夏目漱石 but not his translator) gave a list that could not be matched
+  to names, so BibTeX `yomi` / `sortname` were dropped. Now `yomi` /
+  `sortname` are written whenever every exported author has a reading (a
+  translator's reading is never used for an author; if one author has none
+  the list is still left out, nothing is guessed), and
+  `sort_key("author")` sorts on the first *author's* reading. `loads()` ties
+  a `yomi` / `sortname` list back to the author names when it has one entry
+  per author; `to_dict()` has `person_readings` only when set. Not filled
+  by the OpenSearch fallback.
 - **NDL title search through SRU.** `search()` / `hondana search` ask NDL
   with `anywhere="…"` or `title="…" AND creator="…"` (terms quoted, so AND /
   OR inside a title are not operators) instead of OpenSearch, so hits carry

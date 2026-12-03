@@ -92,6 +92,14 @@ def cached(
     return wrapped
 
 
+_PERSON_SEP = re.compile(r"[\s,、，・･.]+")
+
+
+def _person_key(name: str) -> str:
+    """A person's name with spaces, commas and dots dropped and folded, for matching."""
+    return _PERSON_SEP.sub("", fold(name or ""))
+
+
 @dataclass
 class Book:
     isbn: str
@@ -149,6 +157,13 @@ class Book:
     #: the source does not mark as translations.
     original_title: str = ""
     original_language: str = ""
+    #: ``(name, reading)`` for each person the source gave a reading for (NDL
+    #: ``foaf:Agent`` + ``dcndl:transcription``, openBD ONIX ``PersonName``
+    #: + ``collationkey``). Unlike ``author_reading`` — a plain list that
+    #: cannot be matched to names when the source reads only some people —
+    #: this says whose reading it is; see :meth:`reading_of`. Names are written
+    #: as in ``contributors``. People the source has no reading for are absent.
+    person_readings: List[Tuple[str, str]] = field(default_factory=list)
 
     def __bool__(self) -> bool:
         return bool(self.title)
@@ -182,6 +197,10 @@ class Book:
             d["contributors"] = [{"name": n, "role": r} for n, r in self.contributors]
         else:
             del d["contributors"]
+        if self.person_readings:
+            d["person_readings"] = [{"name": n, "reading": r} for n, r in self.person_readings]
+        else:
+            del d["person_readings"]
         info = self.ccode_info
         if info is not None:
             d["ccode_labels"] = {k: v for k, v in info._asdict().items() if k != "code"}
@@ -189,6 +208,36 @@ class Book:
         if ndc is not None:
             d["ndc_class"] = {"main": ndc.main, "label": ndc.label, "label_en": ndc.label_en}
         return d
+
+    def reading_of(self, name: str) -> str:
+        """The source's reading of one person, or ``""``.
+
+        ``name`` is matched against ``person_readings`` ignoring spaces,
+        commas, middle dots and full / half-width or old / new character
+        forms, so ``"夏目漱石"`` finds ``"夏目, 漱石"``. Only the readings the
+        source gave are returned; nothing is guessed.
+
+        >>> b = Book("", "x", person_readings=[("松岡, 佑子", "マツオカ, ユウコ")])
+        >>> b.reading_of("松岡佑子"), b.reading_of("Rowling, J. K")
+        ('マツオカ, ユウコ', '')
+        """
+        key = _person_key(name)
+        if not key:
+            return ""
+        for person, reading in self.person_readings:
+            if _person_key(person) == key:
+                return reading
+        return ""
+
+    def _first_author(self) -> str:
+        """The first person who is an author (else the first person), as written."""
+        if self.contributors:
+            people = [n for n, role in self.contributors if (role or "author") == "author"]
+            return people[0] if people else self.contributors[0][0]
+        found = parse_contributors(self.author)
+        authors = [c for c in found if c.role == "author"]
+        pick = authors or found
+        return str(pick[0].name) if pick else ""
 
     def sort_key(self, by: str = "title") -> Tuple[Any, ...]:
         """Key for 五十音順 lists: ``sorted(books, key=Book.sort_key)``.
@@ -201,12 +250,18 @@ class Book:
         Uses the source's readings (``title_reading``, ``author_reading``)
         and falls back to the written title / author, folded with
         :func:`hondana.fold.gojuon_key` (kanji without a reading sort after
-        kana). ``by="author"`` sorts by author, then title.
+        kana). ``by="author"`` sorts by author, then title: with
+        ``person_readings`` the first author's own reading (never a
+        translator's); without it, the first reading when the source read
+        everyone.
         """
         title = gojuon_key(self.title_reading or self.title)
         if by == "title":
             return title + (self.isbn,)
         if by == "author":
+            if self.person_readings:
+                who = self._first_author()
+                return gojuon_key(self.reading_of(who) or who) + title + (self.isbn,)
             names = parse_names(self.author)
             readings = [r for r in self.author_reading.split("; ") if r]
             # NDL sometimes reads only some of the people; then a reading
@@ -376,6 +431,7 @@ def _openbd(isbn: str, fetch: Fetch) -> Optional[Book]:
         (s.get("pubdate") or "")[:4], _https(s.get("cover", "")), "openBD",
         ccode=ccode, ndc=ndc, contributors=_openbd_contributors(d),
         title_reading=_openbd_title_reading(d), author_reading=_openbd_author_reading(d),
+        person_readings=_openbd_person_readings(d),
         series=str(s.get("series") or "").strip(), volume=str(s.get("volume") or "").strip(),
         edition=_openbd_edition(d), issued=issued_month(str(s.get("pubdate") or "")),
     )
@@ -403,6 +459,22 @@ def _openbd_author_reading(payload: "dict[str, Any]") -> str:
         if isinstance(pn, dict) and pn.get("collationkey"):
             keys.append(str(pn["collationkey"]))
     return _clean_reading("; ".join(keys))
+
+
+def _openbd_person_readings(payload: "dict[str, Any]") -> "list[tuple[str, str]]":
+    """``(name, reading)`` for each ONIX ``Contributor`` that has a ``collationkey``."""
+    people = ((payload.get("onix") or {}).get("DescriptiveDetail") or {}).get("Contributor")
+    out: "list[tuple[str, str]]" = []
+    for c in _as_list(people):
+        if not isinstance(c, dict):
+            continue
+        pn = c.get("PersonName")
+        name = pn.get("content") if isinstance(pn, dict) else pn
+        key = pn.get("collationkey") if isinstance(pn, dict) else None
+        reading = _clean_reading(str(key)) if key else ""
+        if name and reading:
+            out.append((str(name).strip(), reading))
+    return out
 
 
 def _clean_reading(text: str) -> str:
@@ -604,7 +676,7 @@ def _recording(fetch: Fetch, sink: "list[str]") -> Fetch:
 
 _MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc", "contributors", "title_reading", "author_reading",
                  "series", "volume", "edition", "issued", "jpno", "ndl_bibid", "ncid", "language",
-                 "original_title", "original_language")
+                 "original_title", "original_language", "person_readings")
 
 
 def _merge_books(books: "list[Book]") -> Book:
@@ -814,6 +886,24 @@ def _sru_record_xml(body: str) -> list[str]:
     return out
 
 
+def _ndl_person_readings(xml: str) -> "list[tuple[str, str]]":
+    """``(name, reading)`` for each ``dcterms:creator`` agent that has a transcription.
+
+    The name is written as in ``contributors`` (authority form without life
+    dates, ``Rowling, J. K``), so a reading can be looked up per person even
+    when NDL reads only some of them (松岡佑子 has one, J.K. Rowling does not).
+    """
+    out: "list[tuple[str, str]]" = []
+    for block in _xml_blocks(xml, "dcterms:creator"):
+        names = [_ndl_slash_name(n) for n in (_direct_text(b) for b in _xml_blocks(block, "foaf:name")) if n]
+        readings = [_direct_text(b) for b in _xml_blocks(block, "dcndl:transcription")]
+        reading = _clean_reading(next((r for r in readings if r), ""))
+        parsed = parse_names(names[0])[:1] if names else []
+        if parsed and reading:
+            out.append((str(parsed[0]), reading))
+    return out
+
+
 _ORIGINAL_TITLE = re.compile(r"^原(?:タイトル|書名)\s*[:：]\s*(.+)$", re.S)
 
 
@@ -897,6 +987,7 @@ def _book_from_dcndl(xml: str) -> Optional[Book]:
             contributors = [(str(c.name), c.role) for c in stated]
     ids = _sru_ids(xml)
     original_title, original_language = _ndl_original(xml)
+    person_readings = _ndl_person_readings(xml)
     return Book(
         ids.get("isbn", ""),
         title,
@@ -908,6 +999,7 @@ def _book_from_dcndl(xml: str) -> Optional[Book]:
         contributors=contributors,
         title_reading=title_reading,
         author_reading=author_reading,
+        person_readings=person_readings,
         series=_xml_value(xml, "dcndl:seriesTitle"),
         volume=_xml_value(xml, "dcndl:volume"),
         edition=_xml_value(xml, "dcndl:edition"),
@@ -1186,6 +1278,7 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
         return None
     issued = _xml_tag(item, "dcterms:issued")
     year = (re.search(r"\d{4}", issued) or [""])[0] if issued else ""
+    ids = _ndl_ids(item)
     return Book(
         _ndl_isbn(item),
         title,
@@ -1202,7 +1295,9 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
         edition=_xml_tag(item, "dcndl:edition"),
         issued=issued_month(issued),
         language=_ndl_language(item),
-        **_ndl_ids(item),
+        jpno=ids.get("jpno", ""),
+        ndl_bibid=ids.get("ndl_bibid", ""),
+        ncid=ids.get("ncid", ""),
     )
 
 
