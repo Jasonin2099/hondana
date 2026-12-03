@@ -55,6 +55,15 @@
   never ran 3.8, so pip happily installed a broken package there. The floor
   is now `>=3.9`, the lowest version CI tests, with per-version classifiers;
   a test keeps both in step with the CI matrix.
+- NDL ISBN and JP番号 lookups lost every 責任表示 after the first: SRU
+  sends one `dc:creator` per statement (「J.K.ローリング 作」「松岡佑子 訳」)
+  and only the first was read, so translators and editors were exported as
+  authors (or dropped from `contributors`). All statements are read now.
+- `to_bibtex(..., readings=…)` wrote a reading that belonged to someone
+  else when the source read only some of the people (openBD and NDL read
+  松岡佑子 but not Rowling, so `yomi = {マツオカ, ユウコ}` sorted the book
+  under マ). Readings are now written only when there is one per person, as
+  `sort_key()` already did, and only for the people in `author`.
 
 ## 0.5.0 — 2026-11-29
 

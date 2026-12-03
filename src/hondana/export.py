@@ -159,10 +159,28 @@ def _credits(book: Book) -> tuple[str, str]:
 
 
 
-def _reading_names(text: str) -> str:
-    """Author readings, joined the way BibTeX joins authors (`` and ``)."""
-    parts = [p.strip() for p in (text or "").split(";") if p.strip()]
-    return " and ".join(parts)
+def _reading_names(book: Book) -> str:
+    """Author readings, joined the way BibTeX joins authors (`` and ``).
+
+    Sources often read only some of the people (openBD and NDL give no
+    reading for Rowling but one for her translator), so a reading list
+    shorter than ``Book.author`` cannot be matched to names and is left
+    out, as in :meth:`Book.sort_key`. When it does match, only the people
+    exported as ``author`` keep their reading (translators are not sorted
+    on), unless the book has no author at all.
+    """
+    parts = [p.strip() for p in (book.author_reading or "").split(";") if p.strip()]
+    names = parse_names(book.author)
+    if not parts or not names:
+        return " and ".join(parts)
+    if len(parts) != len(names):
+        return ""
+    if book.contributors and len(book.contributors) == len(names):
+        roles = [role or "author" for _, role in book.contributors]
+    else:
+        roles = [c.role for c in parse_contributors(book.author)]
+    authors = [p for p, role in zip(parts, roles) if role == "author"]
+    return " and ".join(authors or parts)
 
 
 def _bibtex_readings(book: Book, mode: str) -> List[str]:
@@ -172,7 +190,7 @@ def _bibtex_readings(book: Book, mode: str) -> List[str]:
     if mode not in ("yomi", "biblatex"):
         raise ValueError(f"readings must be 'yomi' or 'biblatex', not {mode!r}")
     out: List[str] = []
-    authors = _reading_names(book.author_reading)
+    authors = _reading_names(book)
     title = (book.title_reading or "").strip()
     if mode == "yomi":
         if authors:
