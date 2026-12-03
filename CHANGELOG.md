@@ -4,6 +4,16 @@
 
 ### Added
 
+- **Original title of translations.** NDL's 「原タイトル: …」 note and
+  `dcndl:originalLanguage` are kept on `Book.original_title` /
+  `Book.original_language` (BCP 47, `en`) instead of being dropped; only
+  the note is used (`dcndl:alternative` can be any title form). Exported as
+  biblatex `origtitle` / `origlanguage` and CSL `original-title`; RIS has no
+  tag for it. `loads()` reads them back (BibTeX, CSL). Default `lookup()`
+  now also asks NDL once when the first source lists a translator but no
+  original title (before: only when it had no roles at all); a failed
+  request keeps the first record, and `order` without `"ndl"` skips it.
+  `merge=True` fills the fields too. `to_dict()` has them only when set.
 - **BibTeX readings (opt-in).** `to_bibtex(..., readings="yomi")` writes the
   source author reading as pBibTeX `yomi` (jplain / jalpha 五十音順);
   `readings="biblatex"` writes `sortname` / `sorttitle`. Off by default, so

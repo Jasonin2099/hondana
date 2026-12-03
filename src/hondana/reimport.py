@@ -18,7 +18,8 @@ What is understood:
   ``translator``, ``illustrator``, ``editora``); ``series``, ``volume``,
   ``edition``; ``month`` (or a biblatex ``date``); ``yomi`` (author
   reading, pBibTeX) and biblatex ``sortname`` / ``sorttitle``; ``langid``
-  (or ``language``); the escapes ``to_bibtex`` writes
+  (or ``language``); ``origtitle`` / ``origlanguage`` (original title of a
+  translation); the escapes ``to_bibtex`` writes
   are undone and remaining case-protecting braces dropped; ``copyright`` is
   the metadata licence, ``note`` the credit line.
 * RIS: ``TY`` … ``ER`` records; ``TI``/``T1``, ``AU``/``A1``, ``A2``/``ED``
@@ -30,8 +31,8 @@ What is understood:
 * CSL-JSON: one item or an array; ``title``, ``author`` (``literal`` or
   ``family`` + ``given``) and the other name roles hondana writes,
   ``collection-title``, ``volume``, ``edition``, ``publisher``, ``issued``
-  (``date-parts``, ``raw`` or ``literal``), ``ISBN``, ``language``; ``license`` (or ``licence``) is the metadata
-  licence, ``note`` the credit line.
+  (``date-parts``, ``raw`` or ``literal``), ``ISBN``, ``language``, ``original-title``; ``license`` (or ``licence``) is the
+  metadata licence, ``note`` the credit line.
 
 People with another role than author go to ``Book.contributors``.
 Several authors are joined with ``"; "`` — :func:`hondana.export.split_authors`
@@ -145,6 +146,8 @@ def _book(
     title_reading: str = "",
     author_reading: str = "",
     language: str = "",
+    original_title: str = "",
+    original_language: str = "",
 ) -> Book:
     authors = [a.strip() for a in authors if a.strip()]
     others = [(n.strip(), r) for n, r in (others or []) if n.strip()]
@@ -161,6 +164,8 @@ def _book(
         title_reading=(title_reading or "").strip(),
         author_reading=(author_reading or "").strip(),
         language=_language(language),
+        original_title=(original_title or "").strip(),
+        original_language=_language(original_language) if (original_title or "").strip() else "",
         source=fmt,
         series=(series or "").strip(),
         volume=(volume or "").strip(),
@@ -261,6 +266,7 @@ def from_bibtex(text: str) -> List[Book]:
             fields.get("sorttitle", ""),
             _bibtex_reading_list(fields.get("sortname", "") or fields.get("yomi", "")),
             fields.get("langid", "") or fields.get("language", ""),
+            fields.get("origtitle", ""), fields.get("origlanguage", ""),
         ))
     return books
 
@@ -369,6 +375,7 @@ def from_csl(data: Any) -> List[Book]:
             str(item.get("collection-title") or ""), str(item.get("volume") or ""),
             str(item.get("edition") or ""), _csl_month(item.get("issued")),
             "", "", str(item.get("language") or ""),
+            str(item.get("original-title") or ""),
         ))
     return books
 
