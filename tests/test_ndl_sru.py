@@ -144,23 +144,15 @@ def test_prefers_the_record_that_has_language():
     assert calls[0][1]["maximumRecords"] == 5
 
 
-def test_search_still_uses_opensearch():
+def test_search_uses_sru_and_fills_language():
     from hondana import search
     calls = []
-    rss = (200, """<rss><item>
-        <title>吾輩は猫である</title>
-        <dc:creator>夏目, 漱石</dc:creator>
-        <language>ja</language>
-    </item></rss>""")
 
     def fetch(url, params, timeout):
         calls.append((url, dict(params or {})))
-        if "ndlsearch" in url:
-            return rss
-        return 404, ""
+        return _sru(NEKO_BIB) if "ndlsearch" in url else (404, "")
 
     hits = search("吾輩は猫である", fetch=fetch, sources=("ndl",), limit=1)
     assert hits and hits[0].title == "吾輩は猫である"
-    assert hits[0].language == ""  # RSS <language> is not the book
-    assert "/api/opensearch" in calls[0][0]
-    assert "/api/sru" not in calls[0][0]
+    assert hits[0].language == "ja"
+    assert calls[0][0] == "https://ndlsearch.ndl.go.jp/api/sru" and len(calls) == 1

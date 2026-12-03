@@ -6,7 +6,8 @@ Each source is tried on its own; one timing out never skips the rest.
 ``lookup(..., merge=True)`` queries every source and fills missing fields;
 ``lookup()`` (even without ``merge``) asks NDL once more when the first
 source has no contributor roles. ISBN lookups at NDL use SRU (so the
-book's language is filled in); title search still uses OpenSearch.
+book's language is filled in), and so does title search (OpenSearch only
+as a fallback when SRU fails).
 ``lookup_id()`` looks a book up by JP番号, NDLBibID or NCID when there is no ISBN.
 ``lookup_many()`` batches ISBNs with an optional ``rate`` limit.
 ``search()`` looks up a title or author (no ISBN) via NDL Search and
@@ -440,7 +441,7 @@ def _ndl(isbn: str, fetch: Fetch) -> Optional[Book]:
 
     OpenSearch usually omits the book's ``dcterms:language`` (its RSS
     ``<language>`` is the feed language, not the book). SRU includes it.
-    Title search still uses OpenSearch; see ``_ndl_search``. The ISBN the
+    Title search uses SRU too; see ``_ndl_search``. The ISBN the
     caller asked for is kept even when the record only lists an ISBN-10.
     """
     _body, books = _sru_search(f"isbn={isbn}", fetch, 15, limit=5)
@@ -1205,7 +1206,71 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
     )
 
 
+def _cql_quote(value: str) -> str:
+    """A CQL term: double-quoted, so ``AND`` / ``OR`` inside a title is not an operator."""
+    return '"' + " ".join(value.split()).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _ndl_sru_query(query: str, title: str, author: str) -> str:
+    """CQL for NDL SRU: ``anywhere`` for free text, else ``title`` AND ``creator``."""
+    if query:
+        return "anywhere=" + _cql_quote(query)
+    parts = []
+    if title:
+        parts.append("title=" + _cql_quote(title))
+    if author:
+        parts.append("creator=" + _cql_quote(author))
+    return " AND ".join(parts)
+
+
+#: Records asked from SRU per search. SRU has no relevance order (the default
+#: is by title, and an exact title can sit hundreds of hits down), so a window
+#: bigger than ``limit`` is fetched and ranked here with :func:`fold`.
+_SRU_WINDOW_MIN, _SRU_WINDOW_MAX = 50, 100
+
+
+def _ndl_search_sru(query: str, title: str, author: str, fetch: Fetch, limit: int) -> list[Book]:
+    window = max(_SRU_WINDOW_MIN, min(int(limit) * 5, _SRU_WINDOW_MAX))
+    params: dict[str, Any] = {
+        "operation": "searchRetrieve",
+        "version": "1.2",
+        "recordSchema": "dcndl",
+        "recordPacking": "xml",
+        "onlyBib": "true",
+        "maximumRecords": window,
+        "query": _ndl_sru_query(query, title, author),
+    }
+    st, body = fetch("https://ndlsearch.ndl.go.jp/api/sru", params, 15)
+    if st != 200 or not body:
+        raise _SruUnavailable(st)
+    out: list[Book] = []
+    for rec in _sru_record_xml(body):
+        b = _book_from_dcndl(rec)
+        if b:
+            out.append(b)
+    out.sort(key=lambda b: _search_rank(b, query, title, author))
+    return out[: max(1, int(limit))]
+
+
+class _SruUnavailable(Exception):
+    """SRU answered with an error status (429, 5xx …)."""
+
+
 def _ndl_search(query: str, title: str, author: str, fetch: Fetch, limit: int) -> list[Book]:
+    """NDL title / author search: SRU, and OpenSearch only when SRU fails.
+
+    SRU returns the same dcndl record as the ISBN lookup (language, every
+    責任表示, readings per person, original title). If it times out or
+    answers with an error status, OpenSearch is asked instead so a search
+    still works; if that fails too, its error is raised.
+    """
+    try:
+        return _ndl_search_sru(query, title, author, fetch, limit)
+    except Exception:
+        return _ndl_search_opensearch(query, title, author, fetch, limit)
+
+
+def _ndl_search_opensearch(query: str, title: str, author: str, fetch: Fetch, limit: int) -> list[Book]:
     params: dict[str, Any] = {"cnt": max(1, min(int(limit), 50))}
     if query:
         params["any"] = query
