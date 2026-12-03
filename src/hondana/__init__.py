@@ -9,7 +9,7 @@ from .lookup import Book, RateLimited, cached, lookup, lookup_id, lookup_many, s
 from .dedupe import DuplicateGroup, DedupeResult, dedupe, dedupe_key
 from .reimport import from_bibtex, from_csl, from_ris, loads
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 __all__ = [
     "fold", "fold_steps", "gojuon_key", "kata_to_hira", "hira_to_kata", "to_shinjitai", "width", "strip_reading_lines",
     "is_valid", "to_isbn13", "to_isbn10", "find_isbns", "hyphenate", "registration_group",
