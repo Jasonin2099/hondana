@@ -108,6 +108,42 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
+## Batch 7 (proposal — not approved yet)
+
+Drafted 2026-12-03 after Batch 6 and #19. Same theme: get what the sources
+already send right for people who cite Japanese books; no new sources, no
+release without its own OK. Checked against live NDL SRU responses
+(9784915512377 ハリー・ポッターと賢者の石, 9784873115658 リーダブルコード) and
+one SRU title + creator query.
+
+- [ ] **Original title of translations.** NDL sends
+      `dcterms:description` 「原タイトル: Harry Potter and the philosopher's
+      stone」, `dcndl:alternative` and `dcndl:originalLanguage` (`eng`); we
+      drop them. Add `Book.original_title` / `original_language` and export
+      CSL `original-title`, biblatex `origtitle` / `origlanguage`;
+      `loads()` reads them back. Many Japanese style guides want 原著名 for
+      translated books.
+- [ ] **NDL title search through SRU.** `search()` still uses OpenSearch,
+      so search results lack `language` and miss what #18 and #19 fixed for
+      ISBN lookups (all 責任表示, readings per person). SRU answers
+      `title="…" AND creator="…"` (checked: 790 hits for 吾輩は猫である /
+      夏目, so ranking and `limit` stay as they are). One dcndl parser for
+      both paths.
+- [ ] **Readings per person.** openBD and NDL often read the translator but
+      not the author (Rowling has no reading, 松岡佑子 does), so today
+      `author_reading` is a shorter list that cannot be matched to names and
+      #19 has to drop it from BibTeX. Keep which person each reading belongs
+      to (ONIX `Contributor`, SRU `foaf:Agent`), so `sort_key()` and the
+      `yomi` / `sortname` exports can use the readings that are there.
+- [ ] **Be polite on HTTP 429.** NDL answered 429 to a few quick requests
+      while checking this batch; today that source is just skipped and the
+      book may come back empty. Retry once after `Retry-After` (capped, e.g.
+      10 s; off with `retry=False`), and say so in `on_error`. `lookup_many`
+      keeps its `rate`.
+
+Still out of scope: citation formatting (pandoc / citeproc), Calil
+holdings, general BibTeX / RIS parsing, ISSN, new metadata sources.
+
 ## Batch 6 (approved 2026-12-01)
 
 Drafted 2026-12-01 and approved as written the same day; items are done in
