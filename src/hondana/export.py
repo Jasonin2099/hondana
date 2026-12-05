@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, Iterable, List, Sequence, Union
+from typing import Any, Dict, Iterable, List, Sequence, Tuple, Union
 
 from .isbn import hyphenate
 from .lookup import Book, language_tag
@@ -216,6 +216,13 @@ def _bibtex_readings(book: Book, mode: str) -> List[str]:
     return out
 
 
+def _title_parts(book: Book) -> Tuple[str, str]:
+    """``(main title, subtitle)``; the subtitle is empty unless ``Book.subtitle`` is set and
+    ``title`` really is ``main : sub``."""
+    main = book.main_title
+    return (main, book.subtitle.strip()) if main != book.title else (book.title, "")
+
+
 def to_bibtex(book: Book, *, readings: str = "") -> str:
     """Render one book as a UTF-8 BibTeX ``@book`` entry.
 
@@ -225,7 +232,10 @@ def to_bibtex(book: Book, *, readings: str = "") -> str:
     instead. Both use the source readings on the book; nothing is guessed
     or converted. Unknown values raise ``ValueError``.
     """
-    fields = [_bibtex_field("title", book.title)] if book.title else []
+    main, sub = _title_parts(book)
+    fields = [_bibtex_field("title", main)] if book.title else []
+    if sub:  # biblatex; classic BibTeX styles ignore it
+        fields.append(_bibtex_field("subtitle", sub))
     if book.original_title:  # biblatex: the title of a translated work in its own language
         fields.append(_bibtex_field("origtitle", book.original_title))
         origlang = _langid(book, book.original_language)
@@ -242,12 +252,16 @@ def to_bibtex(book: Book, *, readings: str = "") -> str:
             fields.append(_bibtex_field(key, value))
     if book.publisher:
         fields.append(_bibtex_field("publisher", book.publisher))
+    if book.publisher_place:  # BibTeX ``address`` (biblatex reads it as ``location``)
+        fields.append(_bibtex_field("address", book.publisher_place))
     year = _year(book)
     if year:
         fields.append(_bibtex_field("year", year))
     month = _month(book)
     if month:  # the standard macro (jan … dec), understood by BibTeX and biblatex
         fields.append(f"  month = {_MONTHS[month - 1]}")
+    if book.pages:  # biblatex
+        fields.append(_bibtex_field("pagetotal", str(book.pages)))
     isbn = _isbn(book)
     if isbn:
         fields.append(_bibtex_field("isbn", isbn))
@@ -268,7 +282,8 @@ def to_ris(book: Book) -> str:
     """Render one book as a RIS record (``TY BOOK`` … ``ER``).
 
     RIS has no tag for the original title of a translation, so
-    ``Book.original_title`` is not written here (BibTeX and CSL have it).
+    ``Book.original_title`` is not written here (BibTeX and CSL have it), nor
+    is the subtitle (``TI`` keeps the whole title) or the page count.
     """
     lines = ["TY  - BOOK"]
     if book.title:
@@ -282,6 +297,8 @@ def to_ris(book: Book) -> str:
             lines.append(f"{tag}  - {value}")
     if book.publisher:
         lines.append(f"PB  - {book.publisher}")
+    if book.publisher_place:
+        lines.append(f"CY  - {book.publisher_place}")
     year = _year(book)
     if year:
         lines.append(f"PY  - {year}")
@@ -309,6 +326,9 @@ def to_csl(book: Book) -> Dict[str, Any]:
     item: Dict[str, Any] = {"id": citation_key(book), "type": "book"}
     if book.title:
         item["title"] = book.title
+        main, sub = _title_parts(book)
+        if sub:  # CSL has no subtitle: the full title stays, the main title is title-short
+            item["title-short"] = main
     if book.original_title:
         item["original-title"] = book.original_title
     who = people(book)
@@ -320,6 +340,12 @@ def to_csl(book: Book) -> Dict[str, Any]:
             item[key] = value
     if book.publisher:
         item["publisher"] = book.publisher
+    if book.publisher_place:
+        item["publisher-place"] = book.publisher_place
+    if book.pages:
+        item["number-of-pages"] = str(book.pages)
+    if book.size:
+        item["dimensions"] = book.size
     year = _year(book)
     if year:
         month = _month(book)

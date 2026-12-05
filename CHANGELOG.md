@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased
+
+Batch 8: what NDL SRU already sends about the physical book and its title.
+Not released yet.
+
+### Added
+
+- **Pages and size.** `Book.extent` keeps NDL `dcterms:extent` as written
+  (`237p ; 21cm`), `Book.pages` the page count when the first part is a plain
+  `Np` (`xii, 237p`, `421p 図版` and `3冊` stay as extent only, `pages` is 0),
+  and `Book.size` the `21cm` part. Exported as biblatex `pagetotal` and CSL
+  `number-of-pages` / `dimensions`; `loads()` reads `pagetotal`,
+  `number-of-pages` and `dimensions` back. RIS has no tag for them.
+- **Place of publication.** `Book.publisher_place` is NDL `dcndl:location` of
+  the first publisher (`東京`; a later publisher's place is not used).
+  Exported as BibTeX `address` (biblatex reads it as `location`), RIS `CY` and
+  CSL `publisher-place`; `loads()` reads them back (also biblatex `location`).
+- **Subtitle, on by default.** NDL writes `main : sub` (ISBD).
+  `Book.subtitle` keeps the part after the first ` : ` (spaces on both sides;
+  `Re:ゼロ…` is not split); `Book.title` stays the full title and
+  `Book.main_title` is it without the subtitle. BibTeX writes `title` (main) +
+  biblatex `subtitle`, CSL keeps the full `title` and adds `title-short`
+  (main), RIS keeps the whole title in `TI`. `loads()` joins BibTeX `title` +
+  `subtitle` back into `Book.title`, and a CSL `title-short` that heads the
+  title. `split_subtitle=False` (`lookup()`, `lookup_id()`, `lookup_many()`,
+  `search()`; CLI `--no-split-subtitle`) leaves `subtitle` empty, so the
+  exporters write the whole title as before. Only NDL records are split; with
+  `merge=True` a subtitle is kept only when the merged title is the NDL one.
+- **Search ranks an exact main title second.** Order is now: title equals the
+  query (after `fold()`), main title before ` : ` equals it, title starts with
+  it, contains it, other. The window and the requests are unchanged.
+
+### Changed
+
+- BibTeX `title` is the main title (the subtitle moves to `subtitle`) for NDL
+  records with a ` : ` title. Classic BibTeX styles ignore `subtitle`: use
+  `split_subtitle=False` / `--no-split-subtitle` to keep the one-string title.
+
 ## 0.6.0 — 2026-12-03
 
 Batch 6 and Batch 7: language, lookup by JP番号 / NDLBibID / NCID, optional

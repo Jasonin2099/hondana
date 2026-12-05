@@ -20,19 +20,22 @@ What is understood:
   reading, pBibTeX) and biblatex ``sortname`` / ``sorttitle`` (the ``yomi`` list
   is tied back to the author names when it has one entry per author); ``langid``
   (or ``language``); ``origtitle`` / ``origlanguage`` (original title of a
-  translation); the escapes ``to_bibtex`` writes
+  translation); ``subtitle`` (joined back onto the title as ``main : sub``),
+  ``pagetotal``, ``address`` / ``location`` (place of publication); the escapes ``to_bibtex`` writes
   are undone and remaining case-protecting braces dropped; ``copyright`` is
   the metadata licence, ``note`` the credit line.
 * RIS: ``TY`` … ``ER`` records; ``TI``/``T1``, ``AU``/``A1``, ``A2``/``ED``
   (editor), ``A4`` (translator), ``T2``/``T3`` (series), ``VL``, ``ET``, ``PB``,
   ``PY``/``Y1``/``DA`` (year taken from the first four digits, month from
-  ``DA`` ``YYYY/MM``), ``SN``, ``LA`` (language);
+  ``DA`` ``YYYY/MM``), ``CY`` (place of publication), ``SN``, ``LA`` (language);
   ``N1`` is the credit line, except a line ``Licence:`` / ``License:`` which
   is the metadata licence.
 * CSL-JSON: one item or an array; ``title``, ``author`` (``literal`` or
   ``family`` + ``given``) and the other name roles hondana writes,
   ``collection-title``, ``volume``, ``edition``, ``publisher``, ``issued``
-  (``date-parts``, ``raw`` or ``literal``), ``ISBN``, ``language``, ``original-title``; ``license`` (or ``licence``) is the
+  (``date-parts``, ``raw`` or ``literal``), ``ISBN``, ``language``, ``original-title``, ``publisher-place``,
+  ``number-of-pages``, ``dimensions``, and ``title-short`` when ``title`` starts
+  with it and `` : `` (the subtitle is the rest); ``license`` (or ``licence``) is the
   metadata licence, ``note`` the credit line.
 
 People with another role than author go to ``Book.contributors``.
@@ -48,7 +51,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from .isbn import is_valid, to_isbn13
-from .lookup import Book
+from .lookup import _ISBD_SEP, Book
 
 __all__ = ["from_bibtex", "from_ris", "from_csl", "loads", "sniff"]
 
@@ -150,12 +153,26 @@ def _book(
     original_title: str = "",
     original_language: str = "",
     person_readings: Optional[List[Tuple[str, str]]] = None,
+    subtitle: str = "",
+    pages: str = "",
+    size: str = "",
+    publisher_place: str = "",
 ) -> Book:
     authors = [a.strip() for a in authors if a.strip()]
     others = [(n.strip(), r) for n, r in (others or []) if n.strip()]
+    title, subtitle = title.strip(), (subtitle or "").strip()
+    if subtitle and title:  # "main" + "sub" read back as the full title Book.title holds
+        title = f"{title}{_ISBD_SEP}{subtitle}"
+    elif subtitle:
+        subtitle = ""
+    page_count = re.match(r"\s*(\d+)\s*$", str(pages or ""))
     return Book(
         isbn=_isbn(isbn),
-        title=title.strip(),
+        title=title,
+        subtitle=subtitle,
+        pages=int(page_count.group(1)) if page_count else 0,
+        size=(size or "").strip(),
+        publisher_place=(publisher_place or "").strip(),
         author="; ".join(authors),
         # Roles are only kept when someone is not an author, so plain files
         # read back exactly as before.
@@ -281,6 +298,8 @@ def from_bibtex(text: str) -> List[Book]:
             fields.get("langid", "") or fields.get("language", ""),
             fields.get("origtitle", ""), fields.get("origlanguage", ""),
             paired,
+            fields.get("subtitle", ""), fields.get("pagetotal", ""), "",
+            fields.get("address", "") or fields.get("location", ""),
         ))
     return books
 
@@ -338,6 +357,7 @@ def _ris_book(rec: Dict[str, List[str]]) -> Book:
         licence, attribution, others, first("T2", "T3"), first("VL"), first("ET"),
         _ris_month(first("DA")) or _ris_month(first("PY", "Y1")),
         "", "", first("LA"),
+        publisher_place=first("CY"),
     )
 
 
@@ -370,6 +390,13 @@ def _csl_month(issued: Any) -> str:
     return ""
 
 
+def _csl_subtitle(item: Dict[str, Any]) -> str:
+    """The rest of ``title`` after ``title-short`` when it reads ``short : rest`` (what ``to_csl`` writes)."""
+    title, short = str(item.get("title") or "").strip(), str(item.get("title-short") or "").strip()
+    prefix = short + _ISBD_SEP
+    return title[len(prefix):].strip() if short and title.startswith(prefix) else ""
+
+
 def from_csl(data: Any) -> List[Book]:
     """Books from CSL-JSON: a JSON string, one item dict, or a list of items."""
     if isinstance(data, (str, bytes)):
@@ -381,8 +408,9 @@ def from_csl(data: Any) -> List[Book]:
             raise ValueError("CSL-JSON items must be objects")
         authors = [_csl_author(a) for a in item.get("author") or []]
         others = [(_csl_author(a), role) for key, role in _CSL_OTHER_ROLES for a in item.get(key) or []]
+        subtitle = _csl_subtitle(item)
         books.append(_book(
-            "csl", str(item.get("title") or ""), authors, str(item.get("publisher") or ""),
+            "csl", str(item.get("title-short") or "") if subtitle else str(item.get("title") or ""), authors, str(item.get("publisher") or ""),
             _csl_year(item.get("issued")), str(item.get("ISBN") or ""),
             str(item.get("license") or item.get("licence") or ""),
             str(item.get("note") or ""), others,
@@ -390,6 +418,10 @@ def from_csl(data: Any) -> List[Book]:
             str(item.get("edition") or ""), _csl_month(item.get("issued")),
             "", "", str(item.get("language") or ""),
             str(item.get("original-title") or ""),
+            subtitle=subtitle,
+            pages=str(item.get("number-of-pages") or ""),
+            size=str(item.get("dimensions") or ""),
+            publisher_place=str(item.get("publisher-place") or ""),
         ))
     return books
 
