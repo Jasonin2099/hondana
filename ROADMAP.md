@@ -108,37 +108,41 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
-## Batch 8 (proposal — not approved yet)
+## Batch 8 (approved 2026-12-05, merged, not released yet)
 
-Drafted 2026-12-05 after 0.6.0. Same theme as Batches 5–7: use what the
+Drafted 2026-12-05 after 0.6.0 and approved the same day (all four items,
+subtitle splitting on by default). Same theme as Batches 5–7: use what the
 sources already send, for people who cite Japanese books; no new sources, no
 release without its own OK. Checked against a live NDL SRU record
 (9784873115658 リーダブルコード) and two SRU title + creator queries.
 
-- [ ] **Pages and size.** NDL sends `dcterms:extent` (`237p ; 21cm`); we drop
+- [x] **Pages and size.** NDL sends `dcterms:extent` (`237p ; 21cm`); we drop
       it. Keep the raw string as `Book.extent` and a page count
       `Book.pages` only when it is a plain `Np` (leave `xii, 237p` and
       multi-volume sets as extent only). Export CSL `number-of-pages`,
-      biblatex `pagetotal`; `loads()` reads them back. SIST 02 and many
+      biblatex `pagetotal`; `loads()` reads them back. (Done; also
+      `Book.size` → CSL `dimensions`.) SIST 02 and many
       Japanese reading lists give ページ数 and 大きさ.
-- [ ] **Place of publication.** NDL puts it inside the publisher
+- [x] **Place of publication.** NDL puts it inside the publisher
       (`foaf:Agent` / `dcndl:location` 東京). Add `Book.publisher_place`
       (first publisher's place) and export CSL `publisher-place`, BibTeX
       `address` / biblatex `location`, RIS `CY`. Chicago and SIST 02 both
       want 出版地. Co-published books (オライリー・ジャパン / オーム社) keep
-      the first publisher, as `publisher` already does.
-- [ ] **Subtitle.** NDL titles use the ISBD ` : ` separator
+      the first publisher's place. (Done.)
+- [x] **Subtitle.** NDL titles use the ISBD ` : ` separator
       (`リーダブルコード : より良いコードを書くための…`). Split only that
       form into `Book.subtitle`; export biblatex `title` + `subtitle` and
-      CSL `title-short` (main title), keep the full CSL `title`. Opt-in or
-      default — to decide with this item; other sources stay unsplit.
-- [ ] **Search: exact main title first.** For 吾輩は猫である / 夏目 the SRU
+      CSL `title-short` (main title), keep the full CSL `title`. Decided: on by
+      default, `split_subtitle=False` / `--no-split-subtitle` to opt out; other
+      sources stay unsplit. (Done.)
+- [x] **Search: exact main title first.** For 吾輩は猫である / 夏目 the SRU
       window is full of anthologies that merely contain the title
       (「赤い実 : ほか」…); `mediatype="books"` barely helps (790 → 756 hits,
       checked live). Rank records whose main title (before ` : `) equals the
       query after `fold()` above partial matches inside the window we
-      already fetch, and check whether CQL `title exact "…"` is supported
-      (NDL answered 429 while probing that today).
+      already fetch. (Done; the order is full title, main title, starts with,
+      contains.) CQL `title exact "…"` was not adopted: the local ranking needs
+      no extra request, and NDL answered 429 while it was probed.
 
 Still out of scope: citation formatting (pandoc / citeproc), Calil
 holdings, general BibTeX / RIS parsing, ISSN, new metadata sources.

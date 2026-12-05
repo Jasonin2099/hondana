@@ -256,6 +256,7 @@ def _cmd_lookup(a: argparse.Namespace) -> int:
                 ncid=id_given.get("ncid", ""),
                 on_error=lambda n, e: print(f"# {n}: {type(e).__name__}", file=sys.stderr),
                 retry=getattr(a, "retry", True),
+                split_subtitle=getattr(a, "split_subtitle", True),
             )
         except ValueError as e:
             print(str(e), file=sys.stderr)
@@ -277,6 +278,7 @@ def _cmd_lookup(a: argparse.Namespace) -> int:
             jpsearch_policy=_jp_policy(a, order),
             on_skip=_print_skip,
             retry=getattr(a, "retry", True),
+            split_subtitle=getattr(a, "split_subtitle", True),
         )
     found = [b for b in books if b]
     missing = [isbn for isbn, b in zip(isbns, books) if b is None]
@@ -329,6 +331,7 @@ def _cmd_search(a: argparse.Namespace) -> int:
             jpsearch_policy=policy,
             on_skip=_print_skip,
             retry=getattr(a, "retry", True),
+            split_subtitle=getattr(a, "split_subtitle", True),
         )
     except ValueError as e:
         print(str(e), file=sys.stderr)
@@ -510,6 +513,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     l.add_argument("--merge", action="store_true", help="fill missing fields from later sources")
     l.add_argument("--no-retry", dest="retry", action="store_false",
                    help="do not repeat an NDL request that got HTTP 429 (default: repeat it once after 3 s)")
+    l.add_argument("--no-split-subtitle", dest="split_subtitle", action="store_false",
+                   help="do not split NDL's 'main : sub' titles into a subtitle (default: split; "
+                   "bibtex then writes one title, csl has no title-short)")
     l.add_argument(
         "--source", action="append", choices=("openbd", "ndl", "google", "openlibrary", "cinii", "jpsearch"),
         metavar="NAME",
@@ -568,6 +574,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("--limit", type=int, default=10, metavar="N", help="maximum hits (default 10)")
     s.add_argument("--no-retry", dest="retry", action="store_false",
                    help="do not repeat an NDL request that got HTTP 429 (default: repeat it once after 3 s)")
+    s.add_argument("--no-split-subtitle", dest="split_subtitle", action="store_false",
+                   help="do not split NDL's 'main : sub' titles into a subtitle (default: split; "
+                   "bibtex then writes one title, csl has no title-short)")
     s.add_argument(
         "--source", action="append", choices=("ndl", "openlibrary", "jpsearch"), metavar="NAME",
         help="search this source (repeatable; ndl, openlibrary, jpsearch; default: ndl + openlibrary). "

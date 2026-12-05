@@ -164,9 +164,37 @@ class Book:
     #: this says whose reading it is; see :meth:`reading_of`. Names are written
     #: as in ``contributors``. People the source has no reading for are absent.
     person_readings: List[Tuple[str, str]] = field(default_factory=list)
+    #: NDL ``dcterms:extent`` as written (``237p ; 21cm``), the page count
+    #: when it is a plain ``Np`` (``xii, 237p`` and multi-volume sets leave
+    #: it 0), and the size (``21cm``). Only NDL SRU records carry them.
+    extent: str = ""
+    pages: int = 0
+    size: str = ""
+    #: Place of publication: NDL ``dcndl:location`` of the first publisher
+    #: (``東京``). Only NDL SRU records carry it.
+    publisher_place: str = ""
+    #: The part of ``title`` after the ISBD `` : `` separator (NDL writes
+    #: ``リーダブルコード : より良いコードを書くための…``). ``title`` keeps the
+    #: full text; see :attr:`main_title`. Set from NDL records unless
+    #: ``split_subtitle=False``; other sources leave it empty.
+    subtitle: str = ""
 
     def __bool__(self) -> bool:
         return bool(self.title)
+
+    @property
+    def main_title(self) -> str:
+        """``title`` without ``subtitle``, or the whole ``title`` when there is none.
+
+        >>> Book("", "リーダブルコード : より良いコードを書くための…", subtitle="より良いコードを書くための…").main_title
+        'リーダブルコード'
+        """
+        sub = (self.subtitle or "").strip()
+        if sub and self.title.endswith(sub):
+            head = self.title[: -len(sub)].rstrip()
+            if head[-1:] in (":", "：") and head[:-1].strip():
+                return head[:-1].strip()
+        return self.title
 
     @property
     def ccode_info(self) -> Optional[CCode]:
@@ -190,7 +218,8 @@ class Book:
             if not d[k]:
                 del d[k]
         for k in ("title_reading", "author_reading", "series", "volume", "edition", "issued",
-                  "jpno", "ndl_bibid", "ncid", "language", "original_title", "original_language"):
+                  "jpno", "ndl_bibid", "ncid", "language", "original_title", "original_language",
+                  "extent", "pages", "size", "publisher_place", "subtitle"):
             if not d[k]:
                 del d[k]
         if self.contributors:
@@ -709,6 +738,13 @@ def _polite(
     return wrapped
 
 
+def _subtitle_opt(book: Optional[Book], split_subtitle: bool) -> Optional[Book]:
+    """With ``split_subtitle=False`` drop ``Book.subtitle``; ``title`` is never changed."""
+    if book is not None and not split_subtitle:
+        book.subtitle = ""
+    return book
+
+
 def _with_timeout(fetch: Fetch, timeout: float) -> Fetch:
     return lambda url, params, _ignored: fetch(url, params, timeout)
 
@@ -724,7 +760,8 @@ def _recording(fetch: Fetch, sink: "list[str]") -> Fetch:
 
 _MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc", "contributors", "title_reading", "author_reading",
                  "series", "volume", "edition", "issued", "jpno", "ndl_bibid", "ncid", "language",
-                 "original_title", "original_language", "person_readings")
+                 "original_title", "original_language", "person_readings",
+                 "extent", "pages", "size", "publisher_place", "subtitle")
 
 
 def _merge_books(books: "list[Book]") -> Book:
@@ -749,6 +786,8 @@ def _merge_books(books: "list[Book]") -> Book:
         if out.raw is None and b.raw is not None:
             out.raw = b.raw
     out.source = "+".join(contributors)
+    if out.subtitle and out.main_title == out.title:  # the merged title is not the one it was split from
+        out.subtitle = ""
     return out
 
 
@@ -798,6 +837,7 @@ def lookup(
     jpsearch_policy: Optional[Any] = None,
     on_skip: Optional[Callable[[str, str], None]] = None,
     retry: bool = True,
+    split_subtitle: bool = True,
 ) -> Optional[Book]:
     """Look an ISBN up. Returns ``None`` for an invalid ISBN or when no source knows it.
 
@@ -828,6 +868,11 @@ def lookup(
     An NDL request answered with HTTP 429 (NDL limits simultaneous requests)
     is repeated once after :data:`RETRY_WAIT` seconds, and ``on_error`` gets a
     :class:`RateLimited` for it; ``retry=False`` turns that off.
+
+    ``split_subtitle`` (default ``True``) keeps ``Book.subtitle`` when NDL
+    writes the title ``main : sub``; ``split_subtitle=False`` leaves it empty,
+    so the exporters write the whole title as one title. ``Book.title`` is the
+    full title either way.
     """
     isbn = to_isbn13(raw_isbn, strict=True)
     if not isbn:
@@ -861,11 +906,11 @@ def lookup(
             if not merge:
                 if _wants_ndl(b) and not tried_ndl and "ndl" in order:
                     b = _fill_from_ndl(b, isbn, fetch, timeouts, on_error)
-                return b
+                return _subtitle_opt(b, split_subtitle)
             found.append(b)
     if not found:
         return None
-    return _merge_books(found) if merge else None
+    return _subtitle_opt(_merge_books(found), split_subtitle) if merge else None
 
 
 
@@ -986,6 +1031,57 @@ def _ndl_original(xml: str) -> "tuple[str, str]":
     return title, lang
 
 
+_ISBD_SEP = " : "
+
+
+def _split_subtitle(title: str) -> str:
+    """The subtitle of an NDL title written ``main : sub`` (ISBD), or ``""``.
+
+    Only the first `` : `` with text on both sides splits; ``Re:ゼロ`` or a
+    colon without spaces is not a separator.
+    """
+    head, sep, tail = (title or "").partition(_ISBD_SEP)
+    return tail.strip() if sep and head.strip() and tail.strip() else ""
+
+
+_PLAIN_PAGES = re.compile(r"^(\d+)\s*p\.?$")
+_SIZE = re.compile(r"^\d+(?:\.\d+)?(?:\s*[x×]\s*\d+(?:\.\d+)?)?\s*cm\b")
+
+
+def _ndl_extent(xml: str) -> "tuple[str, int, str]":
+    """``(extent, pages, size)`` from ``dcterms:extent`` (``237p ; 21cm``).
+
+    ``pages`` only when the first part is a plain ``Np``; ``xii, 237p``,
+    ``421p 図版`` and ``3冊`` keep the extent string and leave it 0.
+    ``size`` is the ``21cm`` part when there is one.
+    """
+    extent = " ".join(_xml_value(xml, "dcterms:extent").split())
+    if not extent:
+        return "", 0, ""
+    parts = [p.strip() for p in extent.split(";")]
+    m = _PLAIN_PAGES.match(parts[0])
+    pages = int(m.group(1)) if m else 0
+    size = ""
+    for part in parts[1:]:
+        sm = _SIZE.match(part)
+        if sm:
+            size = " ".join(sm.group(0).split())
+            break
+    return extent, pages, size
+
+
+def _ndl_publisher_place(xml: str) -> str:
+    """``dcndl:location`` of the first publisher (``foaf:Agent``), or ``""``.
+
+    The place of a later publisher is not used: co-published books keep the
+    first publisher, as ``publisher`` lists them in order.
+    """
+    for block in _xml_blocks(xml, "dcterms:publisher"):
+        if any(_direct_text(b) for b in _xml_blocks(block, "foaf:name")):
+            return next((t for t in (_direct_text(b) for b in _xml_blocks(block, "dcndl:location")) if t), "")
+    return ""
+
+
 def _sru_ids(xml: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for attrs, value in re.findall(
@@ -1042,6 +1138,7 @@ def _book_from_dcndl(xml: str) -> Optional[Book]:
     ids = _sru_ids(xml)
     original_title, original_language = _ndl_original(xml)
     person_readings = _ndl_person_readings(xml)
+    extent, pages, size = _ndl_extent(xml)
     return Book(
         ids.get("isbn", ""),
         title,
@@ -1064,6 +1161,11 @@ def _book_from_dcndl(xml: str) -> Optional[Book]:
         jpno=ids.get("jpno", ""),
         ndl_bibid=ids.get("ndl_bibid", ""),
         ncid=ids.get("ncid", ""),
+        extent=extent,
+        pages=pages,
+        size=size,
+        publisher_place=_ndl_publisher_place(xml),
+        subtitle=_split_subtitle(title),
     )
 
 
@@ -1193,6 +1295,7 @@ def lookup_id(
     timeouts: Optional["dict[str, float]"] = None,
     raw: bool = False,
     retry: bool = True,
+    split_subtitle: bool = True,
 ) -> Optional[Book]:
     """Look a book up by JP番号, NDLBibID or NCID (exactly one of them).
 
@@ -1208,6 +1311,11 @@ def lookup_id(
     is the same as the ISBN source: set ``HONDANA_CINII_APPID`` to send one.
     An NDL request answered with HTTP 429 is repeated once (``retry=False``
     turns that off), as in :func:`lookup`.
+
+    ``split_subtitle`` (default ``True``) keeps ``Book.subtitle`` when NDL
+    writes the title ``main : sub``; ``split_subtitle=False`` leaves it empty,
+    so the exporters write the whole title as one title. ``Book.title`` is the
+    full title either way.
     """
     kind, value = "", ""
     if jpno or ndl_bibid or ncid:
@@ -1233,7 +1341,7 @@ def lookup_id(
         b = books[0] if books else None
         if b and raw and body is not None:
             b.raw = body
-        return b
+        return _subtitle_opt(b, split_subtitle)
 
     if kind == "ndl_bibid":
         ident = _norm_ndl_bibid(value)
@@ -1255,7 +1363,7 @@ def lookup_id(
         b = books[0] if books else None
         if b and raw and body is not None:
             b.raw = body
-        return b
+        return _subtitle_opt(b, split_subtitle)
 
     ident = _norm_ncid(value)
     if not ident:
@@ -1269,7 +1377,7 @@ def lookup_id(
         return None
     if b and raw and body is not None:
         b.raw = body
-    return b
+    return _subtitle_opt(b, split_subtitle)
 
 
 def lookup_many(
@@ -1286,6 +1394,7 @@ def lookup_many(
     jpsearch_policy: Optional[Any] = None,
     on_skip: Optional[Callable[[str, str], None]] = None,
     retry: bool = True,
+    split_subtitle: bool = True,
 ) -> "list[Optional[Book]]":
     """Look up many ISBNs; one ``Book|None`` per input, preserving order.
 
@@ -1310,6 +1419,7 @@ def lookup_many(
                 jpsearch_policy=jpsearch_policy,
                 on_skip=on_skip,
                 retry=retry,
+                split_subtitle=split_subtitle,
             )
         )
     return out
@@ -1359,6 +1469,7 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
         jpno=ids.get("jpno", ""),
         ndl_bibid=ids.get("ndl_bibid", ""),
         ncid=ids.get("ncid", ""),
+        subtitle=_split_subtitle(title),
     )
 
 
@@ -1532,16 +1643,21 @@ def _search_rank(book: Book, query: str, title: str, author: str) -> tuple[int, 
     want_author = fold(author)
     ft = fold(book.title)
     fa = fold(book.author)
+    # Main title before the ISBD " : " (NDL writes "main : sub"), whether or
+    # not Book.subtitle is kept: an exact main title is not a partial match.
+    fm = fold(book.title.partition(_ISBD_SEP)[0]) if _split_subtitle(book.title) else ft
     if q and ft == q:
         tscore = 0
+    elif q and fm == q:
+        tscore = 1
     elif q and ft.startswith(q):
-        tscore = 1
-    elif q and q in ft:
         tscore = 2
-    elif q:
+    elif q and q in ft:
         tscore = 3
+    elif q:
+        tscore = 4
     else:
-        tscore = 1
+        tscore = 2
     if want_author:
         ascore = 0 if (want_author == fa or want_author in fa or (fa and fa in want_author)) else 1
     else:
@@ -1572,6 +1688,7 @@ def search(
     jpsearch_policy: Optional[Any] = None,
     on_skip: Optional[Callable[[str, str], None]] = None,
     retry: bool = True,
+    split_subtitle: bool = True,
 ) -> "list[Book]":
     """Search by title or author, without an ISBN.
 
@@ -1595,6 +1712,14 @@ def search(
     An NDL request answered with HTTP 429 is repeated once after
     :data:`RETRY_WAIT` seconds (``retry=False`` turns that off), as in
     :func:`lookup`.
+
+    Hits whose whole title, or whose main title before NDL's `` : ``
+    subtitle, equals the query after :func:`fold` are ranked first.
+
+    ``split_subtitle`` (default ``True``) keeps ``Book.subtitle`` when NDL
+    writes the title ``main : sub``; ``split_subtitle=False`` leaves it empty,
+    so the exporters write the whole title as one title. ``Book.title`` is the
+    full title either way.
     """
     fetch = _polite(fetch, retry, on_error)
     query, title, author = (query or "").strip(), (title or "").strip(), (author or "").strip()
@@ -1630,4 +1755,7 @@ def search(
             seen.add(key)
             found.append(b)
     found.sort(key=lambda b: _search_rank(b, query, title, author))
-    return found[: max(1, int(limit))]
+    found = found[: max(1, int(limit))]
+    for b in found:
+        _subtitle_opt(b, split_subtitle)
+    return found

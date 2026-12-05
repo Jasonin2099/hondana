@@ -157,7 +157,9 @@ as the ISBN lookup, so search hits carry `language`, every 責任表示 (a
 translator is a translator, not an author), readings per person and the
 original title of a translation. SRU has no relevance order (its default is
 by title), so hondana fetches a window of up to 100 records and ranks them
-itself before cutting to `limit`; OpenSearch is only used when SRU fails
+itself before cutting to `limit` (a title that equals the query comes first,
+then one whose main title before NDL's ` : ` subtitle equals it, then titles
+that start with it or contain it); OpenSearch is only used when SRU fails
 (timeout, HTTP 429, 5xx). A tiny fake stands in for the network here, as in
 the other recipes.
 
@@ -373,6 +375,64 @@ assert book.original_title == "Harry Potter and the philosopher's stone"
 assert book.original_language == "en"
 assert "origtitle = {Harry Potter and the philosopher's stone}" in to_bibtex(book)
 assert "origlanguage = {english}" in to_bibtex(book)
+```
+
+## Cite pages, place of publication and subtitle
+
+NDL records carry more than the title and publisher. hondana keeps:
+
+- `Book.extent` (`237p ; 21cm` as written), `Book.pages` (237, only when the
+  first part is a plain `Np`; `xii, 237p`, `421p 図版` and `3冊` stay as
+  extent only) and `Book.size` (`21cm`);
+- `Book.publisher_place` (`東京`), the `dcndl:location` of the **first**
+  publisher, as `publisher` lists them in order;
+- `Book.subtitle`, the part of an NDL title after the ISBD ` : ` separator.
+  `Book.title` is still the full title; `Book.main_title` is it without the
+  subtitle.
+
+Exports use the standard fields where they exist. BibTeX: `address`
+(biblatex reads it as `location`), `pagetotal`, and `title` + `subtitle`
+(biblatex; classic BibTeX styles ignore `subtitle`). CSL-JSON:
+`publisher-place`, `number-of-pages`, `dimensions`, and `title-short` (the
+main title) next to the full `title`. RIS: `CY` for the place; the page total and
+subtitle have no RIS tag, so `TI` keeps the whole title. `loads()` reads all
+of these back except `extent`.
+
+Splitting the subtitle is **on by default**. For classic BibTeX styles, or
+when you want the title as one string, pass `split_subtitle=False` to
+`lookup()`, `lookup_id()`, `lookup_many()` or `search()` (CLI:
+`--no-split-subtitle`); `title` is the same either way, only `subtitle`
+(and with it BibTeX `subtitle` and CSL `title-short`) is left out. Only NDL
+records are split, only on ` : ` with spaces on both sides (`Re:ゼロ` is not
+split), and only SRU records carry the extent and place (not the OpenSearch
+fallback); a merged record keeps a subtitle only when its title is the NDL one.
+
+```python
+from hondana import lookup, to_bibtex, to_csl
+
+# Trimmed from a live NDL SRU record for 9784873115658.
+sru = """<searchRetrieveResponse><records><record><recordData>
+<dcndl:BibResource>
+  <dcterms:title>リーダブルコード : より良いコードを書くためのシンプルで実践的なテクニック</dcterms:title>
+  <dc:creator>Dustin Boswell 著</dc:creator>
+  <dcterms:publisher><foaf:Agent><foaf:name>オライリー・ジャパン</foaf:name><dcndl:location>東京</dcndl:location></foaf:Agent></dcterms:publisher>
+  <dcterms:extent>237p ; 21cm</dcterms:extent>
+  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/ISBN">978-4-87311-565-8</dcterms:identifier>
+</dcndl:BibResource>
+</recordData></record></records></searchRetrieveResponse>"""
+
+fetch = lambda url, params, timeout: (200, sru)
+book = lookup("9784873115658", order=("ndl",), fetch=fetch)
+assert (book.pages, book.size, book.publisher_place) == (237, "21cm", "東京")
+assert book.main_title == "リーダブルコード"
+bib = to_bibtex(book)
+assert "title = {リーダブルコード}" in bib and "subtitle = {より良い" in bib
+assert "address = {東京}" in bib and "pagetotal = {237}" in bib
+assert to_csl(book)["title-short"] == "リーダブルコード"
+
+plain = lookup("9784873115658", order=("ndl",), fetch=fetch, split_subtitle=False)
+assert plain.subtitle == "" and plain.title == book.title
+assert "title = {リーダブルコード : より良い" in to_bibtex(plain)
 ```
 
 ## When NDL says HTTP 429
