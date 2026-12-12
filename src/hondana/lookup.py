@@ -635,12 +635,30 @@ def _openlibrary(isbn: str, fetch: Fetch) -> Optional[Book]:
     if not v or not v.get("title"):
         return None
     title = v["title"] + (": " + v["subtitle"] if v.get("subtitle") else "")
-    year = re.sub(r"\D", "", v.get("publish_date") or "")[-4:]
+    published = str(v.get("publish_date") or "")
     return Book(
         isbn, title, "、".join(a.get("name", "") for a in v.get("authors") or []),
-        "、".join(p.get("name", "") for p in v.get("publishers") or []), year,
+        "、".join(p.get("name", "") for p in v.get("publishers") or []), _ol_year(published),
         (v.get("cover") or {}).get("medium", ""), "Open Library",
+        issued=issued_month(published) if _OL_ISO_MONTH.match(published) else "",
     )
+
+
+_OL_YEAR = re.compile(r"(?<!\d)(\d{4})(?!\d)")
+_OL_ISO_MONTH = re.compile(r"\s*\d{4}-\d{1,2}(?:-\d{0,2})?\s*$")
+
+
+def _ol_year(text: str) -> str:
+    """The year in an Open Library ``publish_date`` (free text), or ``""``.
+
+    The first run of exactly four digits: Open Library writes ``March 1990``,
+    ``Apr 13, 2021``, ``1999 May 31`` and ``2015-03-03`` alike.
+
+    >>> [_ol_year(x) for x in ("March 1990", "Apr 13, 2021", "1999 May 31", "2015-03-03", "2018-01-", "c1999", "")]
+    ['1990', '2021', '1999', '2015', '2018', '1999', '']
+    """
+    m = _OL_YEAR.search(text or "")
+    return m.group(1) if m else ""
 
 
 def _first(v: Any) -> str:

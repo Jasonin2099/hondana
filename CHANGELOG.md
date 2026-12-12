@@ -38,6 +38,14 @@ Not released yet.
   records with a ` : ` title. Classic BibTeX styles ignore `subtitle`: use
   `split_subtitle=False` / `--no-split-subtitle` to keep the one-string title.
 
+### Fixed
+
+- **Open Library year.** `publish_date` there is free text, and the year was
+  the last four digits of it: `2015-03-03` gave `0303`, `1999 May 31` gave
+  `9931` (both forms are common in Open Library records). Now it is the first
+  run of exactly four digits, and ISO forms (`2015-03-03`, `1994-10`) also set
+  `Book.issued`.
+
 ## 0.6.0 — 2026-12-03
 
 Batch 6 and Batch 7: language, lookup by JP番号 / NDLBibID / NCID, optional
