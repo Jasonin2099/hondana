@@ -108,37 +108,42 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
-## Batch 9 (proposal — not approved yet)
+## Batch 9 (approved 2026-12-12, merged, not released yet)
 
-Drafted 2026-12-12. Batch 8 added pages, size, place and subtitle, but only
+Drafted and approved 2026-12-12 (all four items). Batch 8 added pages, size, place and subtitle, but only
 NDL SRU fills them, and `lookup()` asks openBD first, so most lookups still
 come back without them. This batch reads the same fields from the sources we
 already call; no new sources, no new requests, no release without its own OK.
 Checked against live openBD and Open Library records on 2026-12-12.
 
-- [ ] **openBD subtitle.** Two forms seen live: the ONIX
+- [x] **openBD subtitle.** Two forms seen live: the ONIX
       `TitleElement.Subtitle` (9784480076441 女の氏名誕生 → 人名へのこだわりは
       いかにして生まれたのか, with a `collationkey` reading) and summary titles
       already written in the ISBD ` : ` form (9784873115658 リーダブルコード,
       9784004319948 社会学の新地平 : ウェーバーからルーマンへ). Fill
       `Book.subtitle` from either; for the ONIX form also write `title` as
       `main : sub` so `main_title` and the exports behave as for NDL. Same
-      `split_subtitle=False` opt-out. To decide: is joining the ONIX subtitle
-      into `title` right, or should `title` stay the main title there?
-- [ ] **openBD page count.** ONIX `DescriptiveDetail.Extent` with
+      `split_subtitle=False` opt-out. (Done. Decided: the ONIX subtitle is
+      joined into `title`, as NDL's is; `title` is the same with the opt-out,
+      only `subtitle` is left empty. An ISBD summary title is not joined
+      twice.)
+- [x] **openBD page count.** ONIX `DescriptiveDetail.Extent` with
       `ExtentType` 11 (main content) and `ExtentUnit` 03 (pages) → `Book.pages`
       (9784480076441: 368). Present only on some publisher-supplied records;
       the other four records checked had none. `extent` stays empty (it is
-      NDL's own wording).
-- [ ] **Open Library pages and place.** The Books API (`jscmd=data`) we
+      NDL's own wording). (Done.)
+- [x] **Open Library pages and place.** The Books API (`jscmd=data`) we
       already call sends `pagination` (`x, 190 p.`), sometimes
       `number_of_pages`, and `publish_places` (`Sebastopol, Calif.`); all
       dropped today. Map them to `extent`, `pages` (only `number_of_pages` or a
-      plain `N p.`) and `publisher_place`.
-- [ ] **Google Books page count and subtitle.** `volumeInfo.pageCount` →
+      plain `N p.`) and `publisher_place`. (Done; the first of
+      `publish_places`.)
+- [x] **Google Books page count and subtitle.** `volumeInfo.pageCount` →
       `pages`, `volumeInfo.subtitle` → `Book.subtitle` (the title is already
       joined with `：`). Both are documented fields; not checked live today
-      (the unauthenticated API returned no items).
+      (the unauthenticated API returned no items). (Done from fixtures. The
+      `：`-joined title splits for `main_title` and the exports; CSL `loads()`
+      reads it back too.)
 
 `lookup(merge=True)` already fills missing fields from later sources, so these
 also help merged results. Out of scope as before: citation formatting
