@@ -379,7 +379,9 @@ assert "origlanguage = {english}" in to_bibtex(book)
 
 ## Cite pages, place of publication and subtitle
 
-NDL records carry more than the title and publisher. hondana keeps:
+NDL records carry more than the title and publisher, and the sources a default
+lookup asks first (openBD, Google Books, Open Library) fill part of the same
+fields. hondana keeps:
 
 - `Book.extent` (`237p ; 21cm` as written), `Book.pages` (237, only when the
   first part is a plain `Np`; `xii, 237p`, `421p 図版` and `3冊` stay as
@@ -389,6 +391,21 @@ NDL records carry more than the title and publisher. hondana keeps:
 - `Book.subtitle`, the part of an NDL title after the ISBD ` : ` separator.
   `Book.title` is still the full title; `Book.main_title` is it without the
   subtitle.
+
+Which source fills what:
+
+| Source | `pages` | `extent` | `size` | `publisher_place` | `subtitle` |
+|---|---|---|---|---|---|
+| NDL SRU | plain `Np` | as written | yes | first publisher | after ` : ` |
+| openBD | ONIX `Extent` (type 11, unit 03; publisher-supplied) | – | – | – | ONIX `Subtitle`, or a summary title in ` : ` form |
+| Open Library | `number_of_pages` or a plain `N p.` | `pagination` | – | first of `publish_places` | – |
+| Google Books | `pageCount` | – | – | – | `subtitle` |
+
+openBD writes the main title and the ONIX subtitle apart; hondana joins them
+into `title` as `main : sub`, exactly as NDL writes it, so `main_title` and
+the exports behave the same for both. Google Books' `title` already joins the
+subtitle with a full-width `：`; that is kept, and `main_title` and the BibTeX /
+CSL exports split on it too (BibTeX read back joins with ` : `).
 
 Exports use the standard fields where they exist. BibTeX: `address`
 (biblatex reads it as `location`), `pagetotal`, and `title` + `subtitle`
@@ -402,10 +419,14 @@ Splitting the subtitle is **on by default**. For classic BibTeX styles, or
 when you want the title as one string, pass `split_subtitle=False` to
 `lookup()`, `lookup_id()`, `lookup_many()` or `search()` (CLI:
 `--no-split-subtitle`); `title` is the same either way, only `subtitle`
-(and with it BibTeX `subtitle` and CSL `title-short`) is left out. Only NDL
-records are split, only on ` : ` with spaces on both sides (`Re:ゼロ` is not
-split), and only SRU records carry the extent and place (not the OpenSearch
-fallback); a merged record keeps a subtitle only when its title is the NDL one.
+(and with it BibTeX `subtitle` and CSL `title-short`) is left out; this holds for
+every source. A title is split only on ` : ` with spaces on both sides
+(`Re:ゼロ` is not split); the ONIX and Google Books subtitles are explicit
+fields. Only NDL SRU records carry `size` (not the OpenSearch fallback). A
+merged record keeps a subtitle only when its title is the one the subtitle
+belongs to: an openBD title without a subtitle plus a Google Books subtitle
+leaves it empty, while `pages` and the place are still filled from the later
+source.
 
 ```python
 from hondana import lookup, to_bibtex, to_csl

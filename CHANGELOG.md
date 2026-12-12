@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+Batch 9: pages, place and subtitle from the sources a default `lookup()`
+asks first, not only NDL SRU. No new sources and no new requests. Not
+released yet.
+
+### Added
+
+- **openBD subtitle.** ONIX `TitleElement.Subtitle` fills `Book.subtitle` and
+  is joined into `title` as `main : sub`, as NDL writes it, so `main_title`,
+  BibTeX `title` + `subtitle` and CSL `title-short` behave the same for both. A
+  summary title that is already `main : sub` is split as it stands (never
+  joined twice); a subtitle that is inside the title behind another separator
+  is not claimed. Only the main title's `TitleDetail` (`TitleType` 01) is read.
+- **openBD page count.** ONIX `Extent` with `ExtentType` 11 (main content) and
+  `ExtentUnit` 03 (pages) fills `Book.pages`, when the publisher supplied it.
+  `Book.extent` stays empty (it is NDL's own wording).
+- **Open Library pages and place.** From the Books API response we already
+  fetch: `pagination` → `Book.extent`, `number_of_pages` (or a plain `N p.`
+  pagination) → `Book.pages`, the first `publish_places` →
+  `Book.publisher_place`.
+- **Google Books page count and subtitle.** `volumeInfo.pageCount` →
+  `Book.pages`, `volumeInfo.subtitle` → `Book.subtitle`. Its `title` is still
+  joined with a full-width `：` (unchanged); `main_title` and the exports split
+  on it, and CSL `loads()` now reads a `：`-joined `title-short` + `title`
+  back into `subtitle`.
+- `split_subtitle=False` / `--no-split-subtitle` covers all of these: `subtitle`
+  stays empty, `title` and `pages` do not change. With `merge=True` a later
+  source's subtitle is kept only when its title is the one used.
+
+### Changed
+
+- openBD records with an ONIX subtitle now have the full `main : sub` in
+  `Book.title` (it used to be the main title only), also with
+  `split_subtitle=False`, where only `Book.subtitle` is left out. BibTeX
+  `title` is the main title and the subtitle moves to `subtitle` (see the
+  Batch 8 note below).
+
+---
+
 Batch 8: what NDL SRU already sends about the physical book and its title.
 Not released yet.
 

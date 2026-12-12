@@ -393,8 +393,11 @@ def _csl_month(issued: Any) -> str:
 def _csl_subtitle(item: Dict[str, Any]) -> str:
     """The rest of ``title`` after ``title-short`` when it reads ``short : rest`` (what ``to_csl`` writes)."""
     title, short = str(item.get("title") or "").strip(), str(item.get("title-short") or "").strip()
-    prefix = short + _ISBD_SEP
-    return title[len(prefix):].strip() if short and title.startswith(prefix) else ""
+    for sep in (_ISBD_SEP, "："):  # NDL / openBD join with " : ", Google Books with a full-width colon
+        prefix = short + sep
+        if short and title.startswith(prefix):
+            return title[len(prefix):].strip()
+    return ""
 
 
 def from_csl(data: Any) -> List[Book]:

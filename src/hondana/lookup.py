@@ -166,17 +166,22 @@ class Book:
     person_readings: List[Tuple[str, str]] = field(default_factory=list)
     #: NDL ``dcterms:extent`` as written (``237p ; 21cm``), the page count
     #: when it is a plain ``Np`` (``xii, 237p`` and multi-volume sets leave
-    #: it 0), and the size (``21cm``). Only NDL SRU records carry them.
+    #: it 0), and the size (``21cm``). NDL SRU fills all three. openBD (ONIX
+    #: ``Extent``), Open Library (``number_of_pages`` or a plain ``N p.``) and
+    #: Google Books (``pageCount``) fill ``pages`` only; Open Library also sends
+    #: ``pagination`` as ``extent``. openBD and Google Books leave ``extent`` empty.
     extent: str = ""
     pages: int = 0
     size: str = ""
     #: Place of publication: NDL ``dcndl:location`` of the first publisher
-    #: (``東京``). Only NDL SRU records carry it.
+    #: (``東京``), or Open Library ``publish_places`` (the first one).
     publisher_place: str = ""
     #: The part of ``title`` after the ISBD `` : `` separator (NDL writes
     #: ``リーダブルコード : より良いコードを書くための…``). ``title`` keeps the
     #: full text; see :attr:`main_title`. Set from NDL records unless
-    #: ``split_subtitle=False``; other sources leave it empty.
+    #: ``split_subtitle=False``. openBD (ONIX ``Subtitle``, or a summary title
+    #: already in the ISBD form) and Google Books (``subtitle``) set it too; the
+    #: other sources leave it empty.
     subtitle: str = ""
 
     def __bool__(self) -> bool:
@@ -455,15 +460,70 @@ def _openbd(isbn: str, fetch: Fetch) -> Optional[Book]:
     if not s.get("title"):
         return None
     ccode, ndc = _openbd_classifiers(d)
+    title, subtitle = _openbd_title(str(s.get("title") or ""), d)
     return Book(
-        isbn, s.get("title", ""), s.get("author", ""), s.get("publisher", ""),
+        isbn, title, s.get("author", ""), s.get("publisher", ""),
         (s.get("pubdate") or "")[:4], _https(s.get("cover", "")), "openBD",
         ccode=ccode, ndc=ndc, contributors=_openbd_contributors(d),
         title_reading=_openbd_title_reading(d), author_reading=_openbd_author_reading(d),
         person_readings=_openbd_person_readings(d),
         series=str(s.get("series") or "").strip(), volume=str(s.get("volume") or "").strip(),
         edition=_openbd_edition(d), issued=issued_month(str(s.get("pubdate") or "")),
+        pages=_openbd_pages(d), subtitle=subtitle,
     )
+
+
+def _openbd_onix_subtitle(payload: "dict[str, Any]") -> str:
+    """ONIX ``TitleElement.Subtitle`` of the main title (``TitleType`` 01), or ``""``.
+
+    openBD writes it as ``{"content": …, "collationkey": …}``; a plain string is accepted too.
+    """
+    dd = (payload.get("onix") or {}).get("DescriptiveDetail") or {}
+    for td in _as_list(dd.get("TitleDetail") if isinstance(dd, dict) else None):
+        if not isinstance(td, dict) or str(td.get("TitleType") or "01").strip() not in ("01", "1"):
+            continue
+        for el in _as_list(td.get("TitleElement")):
+            sub = el.get("Subtitle") if isinstance(el, dict) else None
+            text = sub.get("content") if isinstance(sub, dict) else sub
+            text = " ".join(str(text or "").split())
+            if text:
+                return text
+    return ""
+
+
+def _openbd_title(title: str, payload: "dict[str, Any]") -> "tuple[str, str]":
+    """``(title, subtitle)`` of an openBD record, matching what NDL gives.
+
+    openBD's summary title is sometimes already ISBD ``main : sub`` (the
+    subtitle is then the part after `` : ``). When it is only the main title
+    and ONIX has a ``Subtitle``, the title is written ``main : sub`` and the
+    subtitle kept, so :attr:``Book.main_title`` and the exporters behave as for
+    NDL. A subtitle that cannot be told apart in the title (it is already
+    inside it behind another separator) is not set.
+    """
+    sub = _split_subtitle(title)
+    if sub:
+        return title, sub
+    onix = _openbd_onix_subtitle(payload)
+    if not onix or not title.strip():
+        return title, ""
+    if onix in title:  # already part of the summary title in some other form
+        return title, onix if Book("", title, subtitle=onix).main_title != title else ""
+    return f"{title.strip()}{_ISBD_SEP}{onix}", onix
+
+
+def _openbd_pages(payload: "dict[str, Any]") -> int:
+    """Page count from ONIX ``Extent`` (``ExtentType`` 11 = main content, ``ExtentUnit`` 03 = pages), or 0."""
+    dd = (payload.get("onix") or {}).get("DescriptiveDetail") or {}
+    for ex in _as_list(dd.get("Extent") if isinstance(dd, dict) else None):
+        if not isinstance(ex, dict):
+            continue
+        if str(ex.get("ExtentType") or "").strip() != "11" or str(ex.get("ExtentUnit") or "").strip() != "03":
+            continue
+        m = re.fullmatch(r"\s*(\d+)\s*", str(ex.get("ExtentValue") or ""))
+        if m and int(m.group(1)) > 0:
+            return int(m.group(1))
+    return 0
 
 
 def _openbd_edition(payload: "dict[str, Any]") -> str:
@@ -618,13 +678,28 @@ def _google(isbn: str, fetch: Fetch) -> Optional[Book]:
     v = ((json.loads(body or "{}").get("items") or [{}])[0].get("volumeInfo")) or {}
     if not v.get("title"):
         return None
-    title = v["title"] + ("：" + v["subtitle"] if v.get("subtitle") else "")
+    sub = " ".join(str(v.get("subtitle") or "").split())
+    title = v["title"]
+    if sub and not title.rstrip().endswith(sub):
+        title = title + "：" + sub
+    subtitle = sub if sub and Book("", title, subtitle=sub).main_title != title else ""
     cover = _https(((v.get("imageLinks") or {}).get("thumbnail") or "")).replace("&edge=curl", "")
     return Book(
         isbn, title, "、".join(v.get("authors") or []), v.get("publisher", ""), (v.get("publishedDate") or "")[:4],
         cover, "Google Books", issued=issued_month(v.get("publishedDate") or ""),
         language=language_tag(str(v.get("language") or "")),
+        pages=_positive_int(v.get("pageCount")), subtitle=subtitle,
     )
+
+
+def _positive_int(value: Any) -> int:
+    """A positive whole number from an int or a digit string, else 0 (``True`` is not one)."""
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, int):
+        return value if value > 0 else 0
+    m = re.fullmatch(r"\s*(\d+)\s*", str(value or ""))
+    return int(m.group(1)) if m else 0
 
 
 def _openlibrary(isbn: str, fetch: Fetch) -> Optional[Book]:
@@ -636,12 +711,39 @@ def _openlibrary(isbn: str, fetch: Fetch) -> Optional[Book]:
         return None
     title = v["title"] + (": " + v["subtitle"] if v.get("subtitle") else "")
     published = str(v.get("publish_date") or "")
+    extent, pages = _ol_pages(v)
     return Book(
         isbn, title, "、".join(a.get("name", "") for a in v.get("authors") or []),
         "、".join(p.get("name", "") for p in v.get("publishers") or []), _ol_year(published),
         (v.get("cover") or {}).get("medium", ""), "Open Library",
         issued=issued_month(published) if _OL_ISO_MONTH.match(published) else "",
+        extent=extent, pages=pages, publisher_place=_ol_place(v.get("publish_places")),
     )
+
+
+def _ol_pages(v: "dict[str, Any]") -> "tuple[str, int]":
+    """``(extent, pages)`` from Open Library ``pagination`` / ``number_of_pages``.
+
+    ``extent`` is ``pagination`` as written (``x, 190 p.``). ``pages`` is
+    ``number_of_pages`` when it is a positive number, else the count of a plain
+    ``190 p.`` pagination; ``x, 190 p.`` alone leaves it 0.
+    """
+    pagination = " ".join(str(v.get("pagination") or "").split())
+    pages = _positive_int(v.get("number_of_pages"))
+    if not pages:
+        m = _PLAIN_PAGES.match(pagination)
+        pages = int(m.group(1)) if m else 0
+    return pagination, pages
+
+
+def _ol_place(places: Any) -> str:
+    """The first ``publish_places`` name (``{"name": "Sebastopol, Calif."}``), or ``""``."""
+    for p in _as_list(places):
+        name = p.get("name") if isinstance(p, dict) else p
+        name = " ".join(str(name or "").split())
+        if name:
+            return name
+    return ""
 
 
 _OL_YEAR = re.compile(r"(?<!\d)(\d{4})(?!\d)")
@@ -887,8 +989,10 @@ def lookup(
     is repeated once after :data:`RETRY_WAIT` seconds, and ``on_error`` gets a
     :class:`RateLimited` for it; ``retry=False`` turns that off.
 
-    ``split_subtitle`` (default ``True``) keeps ``Book.subtitle`` when NDL
-    writes the title ``main : sub``; ``split_subtitle=False`` leaves it empty,
+    ``split_subtitle`` (default ``True``) keeps ``Book.subtitle`` when the source
+    has one: NDL writes the title ``main : sub``, openBD's ONIX ``Subtitle`` is
+    joined into ``title`` the same way, and Google Books joins with ``：``.
+    ``split_subtitle=False`` leaves ``Book.subtitle`` empty,
     so the exporters write the whole title as one title. ``Book.title`` is the
     full title either way.
     """
