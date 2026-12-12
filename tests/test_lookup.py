@@ -54,6 +54,25 @@ def test_open_library_last():
     assert b.source == "Open Library" and b.year == "1990"
 
 
+def test_open_library_publish_date_forms():
+    # Open Library's publish_date is free text; the year is the first four-digit
+    # run, not the last four digits (which gave "0303" for "2015-03-03").
+    cases = {
+        "2015-03-03": ("2015", "2015-03"),
+        "1994-10": ("1994", "1994-10"),
+        "2018-01-": ("2018", "2018-01"),
+        "1999 May 31": ("1999", ""),
+        "Apr 13, 2021": ("2021", ""),
+        "March 1990": ("1990", ""),
+        "2016 01": ("2016", ""),
+        "": ("", ""),
+    }
+    for date, (year, issued) in cases.items():
+        body = (200, json.dumps({"ISBN:" + ISBN: {"title": "T", "publish_date": date}}))
+        b = lookup(ISBN, fetch=fake({"openlibrary": body}))
+        assert (b.year, b.issued) == (year, issued), date
+
+
 def test_invalid_and_missing():
     assert lookup("123", fetch=fake({})) is None
     assert lookup(ISBN, fetch=fake({})) is None
