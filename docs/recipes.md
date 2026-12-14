@@ -326,6 +326,9 @@ CSL `"date-parts": [[2003, 6]]`.
 Series (岩波文庫 …), volume and edition go to BibTeX `series` / `volume` /
 `edition`, RIS `T2` / `VL` / `ET` and CSL `collection-title` / `volume` /
 `edition` when the source has them (NDL usually does; openBD has the series).
+A number inside the series (新書 / 文庫 numbers) stays in the series string in
+the ISBD form both NDL and openBD give it, `岩波新書 新赤版 ; 1994`; `volume`
+is only the book's own 巻次 (`上`, `巻一`).
 
 Roles in each format: BibTeX `editor`, and the biblatex fields `translator`,
 `illustrator` and `editora` + `editoratype = {collaborator}` for 監修; RIS

@@ -78,6 +78,13 @@ Not released yet.
 
 ### Fixed
 
+- **openBD series number exported as the volume.** openBD's `summary.volume`
+  is the number within the series (ONIX `Collection` `PartNumber`: 岩波新書
+  新赤版 1994, ハヤカワ文庫 SF 2014, 新潮文庫 む-5-29 — checked live), but it
+  went to `Book.volume`, so BibTeX / RIS / CSL said "volume 1994". It is now
+  joined to the series as NDL writes it (`岩波新書 新赤版 ; 1994`) and
+  `volume` stays empty. A number with no series name is still kept as
+  `volume`.
 - **Open Library year.** `publish_date` there is free text, and the year was
   the last four digits of it: `2015-03-03` gave `0303`, `1999 May 31` gave
   `9931` (both forms are common in Open Library records). Now it is the first
