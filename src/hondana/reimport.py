@@ -51,7 +51,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from .isbn import is_valid, to_isbn13
-from .lookup import _ISBD_SEP, Book
+from .lookup import _ISBD_SEP, Book, series_number_of
 
 __all__ = ["from_bibtex", "from_ris", "from_csl", "loads", "sniff"]
 
@@ -157,6 +157,7 @@ def _book(
     pages: str = "",
     size: str = "",
     publisher_place: str = "",
+    series_number: str = "",
 ) -> Book:
     authors = [a.strip() for a in authors if a.strip()]
     others = [(n.strip(), r) for n, r in (others or []) if n.strip()]
@@ -187,12 +188,28 @@ def _book(
         original_title=(original_title or "").strip(),
         original_language=_language(original_language) if (original_title or "").strip() else "",
         source=fmt,
-        series=(series or "").strip(),
+        series=_series_kept_joined(series, series_number),
+        series_number=(series_number or "").strip() or series_number_of(series),
         volume=(volume or "").strip(),
         edition=(edition or "").strip(),
         licence=(licence or "").strip(),
         attribution=(attribution or "").strip(),
     )
+
+
+def _series_kept_joined(series: str, number: str) -> str:
+    """``series`` as read, unless a separate number is given and ``series`` is the name only.
+
+    hondana writes the joined series (``岩波新書 新赤版 ; 1994``) plus the number
+    on its own, so reading its own output back changes nothing. Other files
+    often keep the name and the number apart (``series = {岩波新書 新赤版}``,
+    ``number = {1994}``); those are joined in the same ISBD form, so
+    ``Book.series`` always keeps the number.
+    """
+    series, number = (series or "").strip(), (number or "").strip()
+    if series and number and not series_number_of(series):
+        return f"{series} ; {number}"
+    return series
 
 
 # --- BibTeX -----------------------------------------------------------------
@@ -300,6 +317,7 @@ def from_bibtex(text: str) -> List[Book]:
             paired,
             fields.get("subtitle", ""), fields.get("pagetotal", ""), "",
             fields.get("address", "") or fields.get("location", ""),
+            series_number=fields.get("number", ""),
         ))
     return books
 
@@ -425,6 +443,7 @@ def from_csl(data: Any) -> List[Book]:
             pages=str(item.get("number-of-pages") or ""),
             size=str(item.get("dimensions") or ""),
             publisher_place=str(item.get("publisher-place") or ""),
+            series_number=str(item.get("collection-number") or ""),
         ))
     return books
 

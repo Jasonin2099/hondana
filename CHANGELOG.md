@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+Batch 10: the series number on its own, pages from the NDL OpenSearch
+fallback, and the series reading. No new sources and no new requests. Not
+released yet.
+
+### Added
+
+- **Series number.** `Book.series_number` is the number within the series
+  (新書 / 文庫 numbers: `1994`, `む-5-29`), the part after the ISBD ` ; `.
+  `Book.series` is unchanged and keeps the number joined
+  (`岩波新書 新赤版 ; 1994`). Filled from NDL `dcndl:seriesTitle` (SRU and
+  OpenSearch) and from openBD's series number (the field #32 moved out of
+  `volume`). Exported as BibTeX / biblatex `number` and CSL
+  `collection-number`; RIS has no tag for it, so `T2` keeps the joined
+  string. `loads()` reads them back: a series written with its number stays
+  as it is, a name-only series with a separate number is joined
+  (`岩波新書 新赤版` + `1994` → `岩波新書 新赤版 ; 1994`), and RIS reads the
+  number from `T2`. A number openBD sends without a series name is still
+  kept as `volume`, not as `series_number`.
+- **Pages from NDL OpenSearch.** When title / author `search()` falls back
+  to OpenSearch (SRU timeout, HTTP 429, 5xx), hits now carry `Book.extent`
+  and `Book.pages` from `dc:extent` (`283p` → 283), with the same rule as
+  SRU (`pages` only for a plain `Np`), and `Book.size` if the extent writes
+  one. The place stays SRU-only (OpenSearch's `dcndl:publicationPlace` is a
+  country code).
+- **Series reading.** `Book.series_reading` keeps NDL's reading of the series
+  (`イワナミ シンショ シンアカバン ; 1994`): `dcndl:transcription` inside
+  `dcndl:seriesTitle` in SRU, `dcndl:seriesTitleTranscription` in OpenSearch.
+  It is in JSON output; no citation format has a field for it. New
+  `Book.sort_key("series")` sorts by it (or by `series` when there is no
+  reading), then by the series number as a number (9 before 10); books
+  without a series come last.
+
+---
+
 Batch 9: pages, place and subtitle from the sources a default `lookup()`
 asks first, not only NDL SRU. No new sources and no new requests. Not
 released yet.
