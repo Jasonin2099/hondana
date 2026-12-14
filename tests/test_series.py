@@ -39,11 +39,30 @@ def test_ndl_volume():
     assert (b.series, b.volume) == ("ジャンプ・コミックス", "巻一")
 
 
-def test_openbd_series_volume():
-    payload = [{"summary": {"title": "某全集", "series": "某叢書", "volume": "3"},
-                "onix": {"DescriptiveDetail": {"EditionStatement": "第2版"}}}]
-    b = lookup("9784003101018", fetch=_only("openbd", (200, json.dumps(payload))), order=("openbd",))
-    assert (b.series, b.volume, b.edition) == ("某叢書", "3", "第2版")
+def _openbd_payload(summary: "dict[str, str]") -> str:
+    return json.dumps([{"summary": dict({"title": "某書"}, **summary),
+                        "onix": {"DescriptiveDetail": {"EditionStatement": "第2版"}}}])
+
+
+def test_openbd_series_number_is_not_the_volume():
+    # openBD summary.volume is ONIX Collection PartNumber: the 新書 / 文庫 number
+    # (live 2026-12-14: 岩波新書 新赤版 1994, ハヤカワ文庫 SF 2014, 新潮文庫 む-5-29).
+    for series, number in (("岩波新書 新赤版", "1994"), ("新潮文庫", "む-5-29"), ("某叢書", "3")):
+        body = _openbd_payload({"series": series, "volume": number})
+        b = lookup("9784003101018", fetch=_only("openbd", (200, body)), order=("openbd",))
+        assert (b.series, b.volume, b.edition) == (f"{series} ; {number}", "", "第2版")
+        assert "volume" not in to_csl(b) and "volume =" not in to_bibtex(b)
+        assert to_csl(b)["collection-title"] == f"{series} ; {number}"
+
+
+def test_openbd_series_without_number_or_name():
+    cases = (({"series": "岩波文庫", "volume": ""}, ("岩波文庫", "")),
+             ({"series": "", "volume": "3"}, ("", "3")),
+             ({"series": "岩波新書 ; 1994", "volume": "1994"}, ("岩波新書 ; 1994", "")))
+    for summary, want in cases:
+        body = _openbd_payload(summary)
+        b = lookup("9784003101018", fetch=_only("openbd", (200, body)), order=("openbd",))
+        assert (b.series, b.volume) == want
 
 
 BOOK = Book(isbn="9784003101018", title="吾輩は猫である", author="夏目, 漱石", publisher="岩波書店",

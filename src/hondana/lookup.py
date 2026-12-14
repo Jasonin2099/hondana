@@ -467,10 +467,29 @@ def _openbd(isbn: str, fetch: Fetch) -> Optional[Book]:
         ccode=ccode, ndc=ndc, contributors=_openbd_contributors(d),
         title_reading=_openbd_title_reading(d), author_reading=_openbd_author_reading(d),
         person_readings=_openbd_person_readings(d),
-        series=str(s.get("series") or "").strip(), volume=str(s.get("volume") or "").strip(),
-        edition=_openbd_edition(d), issued=issued_month(str(s.get("pubdate") or "")),
+        **_openbd_series(s), edition=_openbd_edition(d), issued=issued_month(str(s.get("pubdate") or "")),
         pages=_openbd_pages(d), subtitle=subtitle,
     )
+
+
+def _openbd_series(summary: "dict[str, Any]") -> "dict[str, str]":
+    """``series`` / ``volume`` from an openBD summary.
+
+    openBD's ``summary.volume`` is the number *within the series* (ONIX
+    ``Collection`` ``PartNumber``: 新書 numbers like ``1994``, 文庫 numbers like
+    ``む-5-29``), not the book's own volume. It is joined to the series name
+    in the ISBD form NDL also uses (``岩波新書 新赤版 ; 1994``) and ``volume``
+    stays empty. A number without a series name is kept as ``volume``.
+    """
+    series = str(summary.get("series") or "").strip()
+    number = str(summary.get("volume") or "").strip()
+    if not number:
+        return {"series": series, "volume": ""}
+    if not series:
+        return {"series": "", "volume": number}
+    if series.endswith(number) and series[: -len(number)].rstrip().endswith(";"):
+        return {"series": series, "volume": ""}
+    return {"series": f"{series} ; {number}", "volume": ""}
 
 
 def _openbd_onix_subtitle(payload: "dict[str, Any]") -> str:
