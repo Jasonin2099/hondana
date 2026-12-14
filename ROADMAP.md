@@ -108,14 +108,14 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
-## Batch 10 (proposal — not approved yet)
+## Batch 10 (approved 2026-12-14, merged, not released yet)
 
-Drafted 2026-12-14 after #32 (openBD's series number no longer exported as the
+Drafted and approved 2026-12-14 (all three items). Drafted after #32 (openBD's series number no longer exported as the
 volume). Same theme as Batches 5–9: use what the sources already send; no new
 sources, no new requests, no release without its own OK. Checked against live
 openBD and NDL OpenSearch records on 2026-12-14 (NDL SRU answered 429).
 
-- [ ] **Series number as its own field.** Both sources give a number inside the
+- [x] **Series number as its own field.** Both sources give a number inside the
       series: NDL `dcndl:seriesTitle` `岩波新書 新赤版 ; 1994`, openBD ONIX
       `Collection` `PartNumber` (`1994`, ハヤカワ文庫 SF `2014`, 新潮文庫
       `む-5-29`, 文春文庫 `な31-3`). Since #32 both end up as one string,
@@ -125,19 +125,29 @@ openBD and NDL OpenSearch records on 2026-12-14 (NDL SRU answered 429).
       `loads()` reads them back. Open question: should `Book.series` then be
       the name only (`岩波新書 新赤版`, cleaner, but a visible change since
       0.6.0) or stay joined, with the name in a new field?
-- [ ] **Pages from NDL OpenSearch.** `search()` falls back to OpenSearch
+      (Done. Decided: `Book.series` stays joined with the number, as since
+      #32; `Book.series_number` additionally holds the number only. RIS `T2`
+      keeps the joined string; `loads()` reads BibTeX `number` and CSL
+      `collection-number` back, joins a number into a name-only series, and
+      reads the number back from the RIS `T2` string.)
+- [x] **Pages from NDL OpenSearch.** `search()` falls back to OpenSearch
       when SRU fails (SRU answered 429 again today), and those results have no
       `extent` / `pages`, although OpenSearch sends `dc:extent` (`283p` for
       9784004319948). Read it with the same rule (plain `Np` → `pages`). OpenSearch has no size and its
       `dcndl:publicationPlace` is a country code (`JP`), so place stays
-      SRU-only.
-- [ ] **Series reading.** NDL sends `dcndl:seriesTitleTranscription`
+      SRU-only. (Done; `extent` and `pages` from `dc:extent`, `size` only
+      if the extent writes one. The fallback hits also get `series_number`
+      and `series_reading`.)
+- [x] **Series reading.** NDL sends `dcndl:seriesTitleTranscription`
       (`イワナミ シンショ シンアカバン ; 1994`). Keep it as
       `Book.series_reading` for sorting and JSON, like `title_reading`; no
-      standard export field, so not in BibTeX / RIS / CSL.
+      standard export field, so not in BibTeX / RIS / CSL. (Done; SRU keeps
+      it as `dcndl:transcription` inside `dcndl:seriesTitle`. New
+      `Book.sort_key("series")` sorts by it, then by the series number as a
+      number.)
 
-Also waiting for a decision: Batches 8 and 9, #29 (Open Library year) and #32
-are on main but unreleased. A 0.7.0 release needs its own OK.
+Batches 8, 9 and 10, #29 (Open Library year) and #32 are on main but
+unreleased. 0.7.0 is to be released after Batch 10, with its own OK.
 
 ## Batch 9 (approved 2026-12-12, merged, not released yet)
 

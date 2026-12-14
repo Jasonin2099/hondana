@@ -328,7 +328,12 @@ Series (岩波文庫 …), volume and edition go to BibTeX `series` / `volume` /
 `edition` when the source has them (NDL usually does; openBD has the series).
 A number inside the series (新書 / 文庫 numbers) stays in the series string in
 the ISBD form both NDL and openBD give it, `岩波新書 新赤版 ; 1994`; `volume`
-is only the book's own 巻次 (`上`, `巻一`).
+is only the book's own 巻次 (`上`, `巻一`). The number on its own is also in
+`Book.series_number` (`1994`), exported as BibTeX / biblatex `number` and CSL
+`collection-number`; `loads()` reads them back without adding the number
+twice. NDL's reading of the series name is kept as `Book.series_reading`, and
+`sorted(books, key=lambda b: b.sort_key("series"))` orders by it, then by the
+number.
 
 Roles in each format: BibTeX `editor`, and the biblatex fields `translator`,
 `illustrator` and `editora` + `editoratype = {collaborator}` for 監修; RIS

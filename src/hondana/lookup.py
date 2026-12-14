@@ -33,7 +33,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from .ccode import CCode, decode_ccode
 from .ndc import NdcClass, ndc_class
 from .isbn import to_isbn13
-from .fold import fold, gojuon_key
+from .fold import fold, gojuon_key, width
 from .names import parse_contributors, parse_names
 
 __all__ = ["Book", "RateLimited", "issued_month", "language_tag", "lookup", "lookup_id", "lookup_many", "search", "SOURCES", "Fetch", "urllib_fetch", "cached"]
@@ -164,7 +164,8 @@ class Book:
     #: this says whose reading it is; see :meth:`reading_of`. Names are written
     #: as in ``contributors``. People the source has no reading for are absent.
     person_readings: List[Tuple[str, str]] = field(default_factory=list)
-    #: NDL ``dcterms:extent`` as written (``237p ; 21cm``), the page count
+    #: NDL ``dcterms:extent`` as written (``237p ; 21cm``; NDL OpenSearch sends
+    #: it as ``dc:extent``), the page count
     #: when it is a plain ``Np`` (``xii, 237p`` and multi-volume sets leave
     #: it 0), and the size (``21cm``). NDL SRU fills all three. openBD (ONIX
     #: ``Extent``), Open Library (``number_of_pages`` or a plain ``N p.``) and
@@ -183,6 +184,17 @@ class Book:
     #: already in the ISBD form) and Google Books (``subtitle``) set it too; the
     #: other sources leave it empty.
     subtitle: str = ""
+    #: The number within the series (新書 / 文庫 numbers: ``1994``, ``む-5-29``),
+    #: the part of ``series`` after the ISBD `` ; ``. ``series`` keeps the
+    #: joined string (``岩波新書 新赤版 ; 1994``). From NDL ``dcndl:seriesTitle``
+    #: and openBD ``summary.volume`` (ONIX ``Collection`` ``PartNumber``).
+    series_number: str = ""
+    #: Reading of the series name as NDL gives it (``dcndl:transcription`` inside
+    #: ``dcndl:seriesTitle`` in SRU, ``dcndl:seriesTitleTranscription`` in
+    #: OpenSearch), kept as written, e.g. ``イワナミ シンショ シンアカバン ; 1994``.
+    #: Never guessed;
+    #: openBD leaves it empty. JSON output only, no citation format has a field.
+    series_reading: str = ""
 
     def __bool__(self) -> bool:
         return bool(self.title)
@@ -224,7 +236,8 @@ class Book:
                 del d[k]
         for k in ("title_reading", "author_reading", "series", "volume", "edition", "issued",
                   "jpno", "ndl_bibid", "ncid", "language", "original_title", "original_language",
-                  "extent", "pages", "size", "publisher_place", "subtitle"):
+                  "extent", "pages", "size", "publisher_place", "subtitle",
+                  "series_number", "series_reading"):
             if not d[k]:
                 del d[k]
         if self.contributors:
@@ -302,7 +315,15 @@ class Book:
             # could belong to someone else, so the written name is used.
             first = readings[0] if readings and len(readings) == len(names) else (str(names[0]) if names else "")
             return gojuon_key(first) + title + (self.isbn,)
-        raise ValueError(f"sort_key: by must be 'title' or 'author', not {by!r}")
+        if by == "series":
+            number = self.series_number or series_number_of(self.series)
+            # the reading carries the number too ("… ; 1994"); order by the name,
+            # then by the number as a number (9 before 10)
+            name = _without_series_number(self.series_reading or self.series, number)
+            series = gojuon_key(name)
+            # books without a series go last
+            return (0 if self.series else 1,) + series + (_series_number_key(number),) + title + (self.isbn,)
+        raise ValueError(f"sort_key: by must be 'title', 'author' or 'series', not {by!r}")
 
     def to_bibtex(self, *, readings: str = "") -> str:
         from .export import to_bibtex
@@ -480,16 +501,18 @@ def _openbd_series(summary: "dict[str, Any]") -> "dict[str, str]":
     ``む-5-29``), not the book's own volume. It is joined to the series name
     in the ISBD form NDL also uses (``岩波新書 新赤版 ; 1994``) and ``volume``
     stays empty. A number without a series name is kept as ``volume``.
+    ``series_number`` is that number on its own (or the `` ; `` part of a
+    series written with it already); a number kept as ``volume`` is not one.
     """
     series = str(summary.get("series") or "").strip()
     number = str(summary.get("volume") or "").strip()
     if not number:
-        return {"series": series, "volume": ""}
+        return {"series": series, "volume": "", "series_number": series_number_of(series)}
     if not series:
-        return {"series": "", "volume": number}
+        return {"series": "", "volume": number, "series_number": ""}
     if series.endswith(number) and series[: -len(number)].rstrip().endswith(";"):
-        return {"series": series, "volume": ""}
-    return {"series": f"{series} ; {number}", "volume": ""}
+        return {"series": series, "volume": "", "series_number": number}
+    return {"series": f"{series} ; {number}", "volume": "", "series_number": number}
 
 
 def _openbd_onix_subtitle(payload: "dict[str, Any]") -> str:
@@ -900,7 +923,8 @@ def _recording(fetch: Fetch, sink: "list[str]") -> Fetch:
 _MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc", "contributors", "title_reading", "author_reading",
                  "series", "volume", "edition", "issued", "jpno", "ndl_bibid", "ncid", "language",
                  "original_title", "original_language", "person_readings",
-                 "extent", "pages", "size", "publisher_place", "subtitle")
+                 "extent", "pages", "size", "publisher_place", "subtitle",
+                 "series_number", "series_reading")
 
 
 def _merge_books(books: "list[Book]") -> Book:
@@ -927,6 +951,14 @@ def _merge_books(books: "list[Book]") -> Book:
     out.source = "+".join(contributors)
     if out.subtitle and out.main_title == out.title:  # the merged title is not the one it was split from
         out.subtitle = ""
+    if not out.series:
+        out.series_number = out.series_reading = ""
+    else:
+        if out.series_number and not series_number_of(out.series):
+            # the series came from a source that gives the name only: keep the number joined
+            out.series = f"{out.series} ; {out.series_number}"
+        elif not out.series_number:
+            out.series_number = series_number_of(out.series)
     return out
 
 
@@ -1192,11 +1224,20 @@ _SIZE = re.compile(r"^\d+(?:\.\d+)?(?:\s*[x×]\s*\d+(?:\.\d+)?)?\s*cm\b")
 def _ndl_extent(xml: str) -> "tuple[str, int, str]":
     """``(extent, pages, size)`` from ``dcterms:extent`` (``237p ; 21cm``).
 
+    NDL OpenSearch names the same statement ``dc:extent``; it is read when
+    there is no ``dcterms:extent``.
+    """
+    return _extent_parts(_xml_value(xml, "dcterms:extent") or _xml_value(xml, "dc:extent"))
+
+
+def _extent_parts(raw: str) -> "tuple[str, int, str]":
+    """``(extent, pages, size)`` from an extent statement (``237p ; 21cm``).
+
     ``pages`` only when the first part is a plain ``Np``; ``xii, 237p``,
     ``421p 図版`` and ``3冊`` keep the extent string and leave it 0.
     ``size`` is the ``21cm`` part when there is one.
     """
-    extent = " ".join(_xml_value(xml, "dcterms:extent").split())
+    extent = " ".join((raw or "").split())
     if not extent:
         return "", 0, ""
     parts = [p.strip() for p in extent.split(";")]
@@ -1209,6 +1250,45 @@ def _ndl_extent(xml: str) -> "tuple[str, int, str]":
             size = " ".join(sm.group(0).split())
             break
     return extent, pages, size
+
+
+_SERIES_SEP = " ; "
+
+
+def series_number_of(series: str) -> str:
+    """The number within the series: the part after the last ISBD `` ; ``, or ``""``.
+
+    >>> series_number_of("岩波新書 新赤版 ; 1994"), series_number_of("岩波文庫")
+    ('1994', '')
+    """
+    head, sep, tail = (series or "").strip().rpartition(_SERIES_SEP)
+    return tail.strip() if sep and head.strip() and tail.strip() else ""
+
+
+def _series_number_key(number: str) -> "tuple[tuple[int, int, str], ...]":
+    """Natural order for series numbers: ``9`` before ``10``, ``む-5-9`` before ``む-5-29``."""
+    text = width(number or "")
+    return tuple((0, int(t), "") if t.isdigit() else (1, 0, t) for t in re.findall(r"\d+|\D+", text) if t.strip())
+
+
+def _without_series_number(text: str, number: str) -> str:
+    text = (text or "").strip()
+    if number and series_number_of(text) == number:
+        return text.rpartition(_SERIES_SEP)[0].strip()
+    return text
+
+
+def _ndl_series_reading(xml: str) -> str:
+    """The series reading: ``dcndl:transcription`` inside ``dcndl:seriesTitle`` (SRU),
+    or ``dcndl:seriesTitleTranscription`` (OpenSearch)."""
+    # Not _clean_reading: that splits on ";" as a list of people and would
+    # drop the " ; 1994" number. The reading is kept as NDL writes it.
+    for block in _xml_blocks(xml, "dcndl:seriesTitle"):
+        for child in _xml_blocks(block, "dcndl:transcription"):
+            reading = " ".join(_direct_text(child).split())
+            if reading:
+                return reading
+    return " ".join(_xml_value(xml, "dcndl:seriesTitleTranscription").split())
 
 
 def _ndl_publisher_place(xml: str) -> str:
@@ -1293,6 +1373,8 @@ def _book_from_dcndl(xml: str) -> Optional[Book]:
         author_reading=author_reading,
         person_readings=person_readings,
         series=_xml_value(xml, "dcndl:seriesTitle"),
+        series_number=series_number_of(_xml_value(xml, "dcndl:seriesTitle")),
+        series_reading=_ndl_series_reading(xml),
         volume=_xml_value(xml, "dcndl:volume"),
         edition=_xml_value(xml, "dcndl:edition"),
         issued=issued_month(issued_raw),
@@ -1591,6 +1673,10 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
     issued = _xml_tag(item, "dcterms:issued")
     year = (re.search(r"\d{4}", issued) or [""])[0] if issued else ""
     ids = _ndl_ids(item)
+    # OpenSearch sends the extent as dc:extent; size only when it is written
+    # there. dcndl:publicationPlace is a country code (JP), so no place.
+    extent, pages, size = _ndl_extent(item)
+    series = _xml_tag(item, "dcndl:seriesTitle")
     return Book(
         _ndl_isbn(item),
         title,
@@ -1602,8 +1688,13 @@ def _book_from_ndl_item(item: str) -> Optional[Book]:
         contributors=_ndl_contributors(item),
         title_reading=_xml_tag(item, "dcndl:titleTranscription"),
         author_reading=_ndl_author_reading(item),
-        series=_xml_tag(item, "dcndl:seriesTitle"),
+        series=series,
+        series_number=series_number_of(series),
+        series_reading=_ndl_series_reading(item),
         volume=_xml_tag(item, "dcndl:volume"),
+        extent=extent,
+        pages=pages,
+        size=size,
         edition=_xml_tag(item, "dcndl:edition"),
         issued=issued_month(issued),
         language=_ndl_language(item),

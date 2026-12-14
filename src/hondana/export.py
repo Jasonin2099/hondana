@@ -247,7 +247,8 @@ def to_bibtex(book: Book, *, readings: str = "") -> str:
             fields.append(_bibtex_field(key, " and ".join(str(n) for n in who[role])))
             if key == "editora":
                 fields.append(_bibtex_field("editoratype", "collaborator"))
-    for key, value in (("series", book.series), ("volume", book.volume), ("edition", book.edition)):
+    for key, value in (("series", book.series), ("number", book.series_number),
+                       ("volume", book.volume), ("edition", book.edition)):
         if value:
             fields.append(_bibtex_field(key, value))
     if book.publisher:
@@ -283,7 +284,9 @@ def to_ris(book: Book) -> str:
 
     RIS has no tag for the original title of a translation, so
     ``Book.original_title`` is not written here (BibTeX and CSL have it), nor
-    is the subtitle (``TI`` keeps the whole title) or the page count.
+    is the subtitle (``TI`` keeps the whole title) or the page count. There is
+    no tag for the series number either: ``T2`` keeps ``Book.series``, which
+    already holds the number (``岩波新書 新赤版 ; 1994``).
     """
     lines = ["TY  - BOOK"]
     if book.title:
@@ -335,7 +338,8 @@ def to_csl(book: Book) -> Dict[str, Any]:
     for role, key in _CSL_ROLES:
         if who.get(role):
             item[key] = [_csl_name(n) for n in who[role]]
-    for key, value in (("collection-title", book.series), ("volume", book.volume), ("edition", book.edition)):
+    for key, value in (("collection-title", book.series), ("collection-number", book.series_number),
+                       ("volume", book.volume), ("edition", book.edition)):
         if value:
             item[key] = value
     if book.publisher:

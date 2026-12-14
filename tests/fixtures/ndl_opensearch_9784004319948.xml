@@ -1,0 +1,43 @@
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:openSearch="http://a9.com/-/spec/opensearchrss/1.0/" xmlns:dcndl="http://ndl.go.jp/dcndl/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" version="2.0">
+  <channel>
+    <title>9784004319948 - 国立国会図書館サーチ OpenSearch</title>
+    <link>https://ios-v2-prod-eks-alb.ndlsearch.ndl.go.jp/api/opensearch?isbn=9784004319948&amp;cnt=1</link>
+    <description>Search results for isbn=9784004319948 cnt=1</description>
+    <language>ja</language>
+    <openSearch:totalResults>1</openSearch:totalResults>
+    <openSearch:startIndex>1</openSearch:startIndex>
+    <openSearch:itemsPerPage>1</openSearch:itemsPerPage>
+    <item>
+      <title>社会学の新地平 : ウェーバーからルーマンへ</title>
+      <link>https://ndlsearch.ndl.go.jp/books/R100000002-I033126551</link>
+      <description><![CDATA[<p>岩波書店,2023,978-4-00-431994-8<p><ul><li>タイトル：社会学の新地平 : ウェーバーからルーマンへ</li><li>タイトル（読み）：シャカイガク ノ シンチヘイ : ウェーバー カラ ルーマン エ</li><li>責任表示：佐藤俊樹 著</li><li>シリーズ名：岩波新書 新赤版 ; 1994</li><li>シリーズ名（読み）：イワナミ シンショ シンアカバン ; 1994</li><li>NDC(10)：361.234</li></ul>]]></description>
+      <author>佐藤, 俊樹, 1963-,佐藤俊樹 著</author>
+      <category>図書</category>
+      <category>紙</category>
+      <guid isPermaLink="true">https://ndlsearch.ndl.go.jp/books/R100000002-I033126551</guid>
+      <pubDate>Fri, 5 Jan 2024 17:50:58 +0900</pubDate>
+      <dc:title>社会学の新地平 : ウェーバーからルーマンへ</dc:title>
+      <dcndl:titleTranscription>シャカイガク ノ シンチヘイ : ウェーバー カラ ルーマン エ</dcndl:titleTranscription>
+      <dc:creator>佐藤, 俊樹, 1963-</dc:creator>
+      <dcndl:creatorTranscription>サトウ, トシキ, 1963-</dcndl:creatorTranscription>
+      <dcndl:seriesTitle>岩波新書 新赤版 ; 1994</dcndl:seriesTitle>
+      <dcndl:seriesTitleTranscription>イワナミ シンショ シンアカバン ; 1994</dcndl:seriesTitleTranscription>
+      <dc:publisher>岩波書店</dc:publisher>
+      <dcndl:publicationPlace>JP</dcndl:publicationPlace>
+      <dc:date xsi:type="dcterms:W3CDTF">2023</dc:date>
+      <dcterms:issued>2023.11</dcterms:issued>
+      <dcndl:price>1160円</dcndl:price>
+      <dc:extent>283p</dc:extent>
+      <dc:identifier xsi:type="dcndl:ISBN">978-4-00-431994-8</dc:identifier>
+      <dc:identifier xsi:type="dcndl:NDLBibID">033126551</dc:identifier>
+      <dc:identifier xsi:type="dcndl:JPNO">23926599</dc:identifier>
+      <dc:identifier xsi:type="dcndl:TOHANMARCNO">34535703</dc:identifier>
+      <dc:subject>社会学--ドイツ</dc:subject>
+      <dc:subject xsi:type="dcndl:NDLC">EC26</dc:subject>
+      <dc:subject xsi:type="dcndl:NDC10">361.234</dc:subject>
+      <dc:description>出版</dc:description>
+      <dc:description>著作目録あり</dc:description>
+      <dc:description> 2023</dc:description>
+    </item>
+  </channel>
+</rss>
