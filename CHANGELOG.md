@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-16
+
+Batch 8, Batch 9 and Batch 10, plus three fixes (#29, #32, #35): pages and
+size, place of publication and the subtitle; pages, place and subtitle from
+openBD, Open Library and Google Books, so a default lookup fills them too;
+the series number on its own and the series reading; pages from the NDL
+OpenSearch fallback.
+
+Behaviour changes to know about:
+
+- openBD records with an ONIX subtitle now have the full `main : sub` in
+  `Book.title` (it used to be the main title only).
+- BibTeX `title` is the main title only for books with a subtitle; the
+  subtitle goes to biblatex `subtitle`. Classic BibTeX styles ignore
+  `subtitle`, so use `split_subtitle=False` / `--no-split-subtitle` to keep
+  the one-string title.
+- openBD's series number (岩波新書 新赤版 1994) is no longer exported as the
+  volume; it is joined to the series as NDL writes it
+  (`岩波新書 新赤版 ; 1994`).
+
 Batch 10: the series number on its own, pages from the NDL OpenSearch
 fallback, and the series reading. No new sources and no new requests. Not
 released yet.
@@ -38,7 +58,6 @@ released yet.
   reading), then by the series number as a number (9 before 10); books
   without a series come last.
 
----
 
 Batch 9: pages, place and subtitle from the sources a default `lookup()`
 asks first, not only NDL SRU. No new sources and no new requests. Not
@@ -76,7 +95,6 @@ released yet.
   `title` is the main title and the subtitle moves to `subtitle` (see the
   Batch 8 note below).
 
----
 
 Batch 8: what NDL SRU already sends about the physical book and its title.
 Not released yet.
@@ -128,6 +146,8 @@ Not released yet.
   `9931` (both forms are common in Open Library records). Now it is the first
   run of exactly four digits, and ISO forms (`2015-03-03`, `1994-10`) also set
   `Book.issued`.
+
+Install: `pip install hondana-ja==0.7.0`.
 
 ## 0.6.0 — 2026-12-03
 
