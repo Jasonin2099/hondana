@@ -464,6 +464,47 @@ assert plain.subtitle == "" and plain.title == book.title
 assert "title = {リーダブルコード : より良い" in to_bibtex(plain)
 ```
 
+## Book format, description and table of contents from openBD
+
+openBD records can carry three more things that used to be dropped:
+
+- `Book.format` — the book format (判型). ONIX `ProductFormDetail` (JPO code
+  list 175) becomes a short name: `B108` → `A5`, `B109` → `B5`, `B110` → `B6`,
+  `B111` → `文庫`, `B112` → `新書`, `B119` → `四六判`, `B128` → `菊判` … A code
+  without a Japanese format name stays as the code. When ONIX has no code,
+  `hanmoto.hankeidokuji` is used as written (`新書判`). It is not a measure, so
+  it is not put in `Book.size` (NDL's `21cm`). JSON output only.
+- `Book.description` — ONIX `CollateralDetail.TextContent` TextType 03
+  (description), or 02 (short description) when there is no 03; when one type
+  has several texts, the one for all audiences (`ContentAudience` 00) is
+  preferred. It is the publisher's own text, kept as written.
+- `Book.toc` — TextType 04, the table of contents, line breaks kept. JSON only.
+
+The description is exported as biblatex `abstract`, CSL `abstract` and RIS
+`AB`; a RIS value cannot contain a line break, so there it is written on one
+line. `loads()` reads `abstract` and RIS `AB` (or `N2`) back into
+`Book.description`. Many openBD records have none of these.
+
+## Journal articles and other entry types read back
+
+`loads()` used to read every record as a book. It now keeps the entry type of
+a record that is not a book in `Book.kind`, as written (`article`, `JOUR`,
+`article-journal` …), and the journal name in `Book.journal`:
+
+| | type → `Book.kind` | journal → `Book.journal` |
+|---|---|---|
+| BibTeX | `@article` → `article` | `journal` / `journaltitle`; `booktitle` for `@inproceedings`, `@conference`, `@incollection`, `@inbook` |
+| RIS | `TY  - JOUR` → `JOUR` | `T2` for `JOUR`, `EJOUR`, `MGZN`, `NEWS`, `ABST`, `JFULL` (`T3` is then the series) |
+| CSL-JSON | `"type": "article-journal"` | `container-title` of any item whose type is not `book` |
+
+`to_bibtex`, `to_ris` and `to_csl` write the type and the journal back as they
+were read, also when converting to another format: a RIS `JOUR` record becomes
+`@JOUR{…}` and `"type": "JOUR"`, because the types are not translated between
+formats. Books (`@book`, `BOOK`, `book`, or no type) and every lookup result
+keep `Book.kind == "book"` and export exactly as before. In JSON output,
+`kind` and `journal` appear only for records that are not books. Other
+article fields (issue, pages `12--34`) are still not kept.
+
 ## When NDL says HTTP 429
 
 NDL Search limits simultaneous requests and answers `429` (a text/xml body,
