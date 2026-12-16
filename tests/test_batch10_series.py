@@ -204,3 +204,18 @@ def test_sort_by_series_uses_reading_then_number():
 def test_sort_by_unknown_key():
     with pytest.raises(ValueError):
         Book("", "x").sort_key("publisher")
+
+
+@pytest.mark.parametrize("kind", ["article", "periodical", "report", "techreport", "patent", "ARTICLE"])
+def test_loads_number_of_an_issue_or_report_is_not_a_series_number(kind):
+    # @article number = the journal issue, @techreport number = the report number:
+    # neither may come back as a series number (exported as collection-number).
+    b = loads("@%s{k, title = {x}, journal = {J}, volume = {12}, number = {3}}" % kind, "bibtex")[0]
+    assert (b.series, b.series_number, b.volume) == ("", "", "12")
+    assert "collection-number" not in to_csl(b)
+
+
+@pytest.mark.parametrize("kind", ["book", "inbook", "incollection", "mvbook", "proceedings"])
+def test_loads_number_of_a_book_is_still_the_series_number(kind):
+    b = loads("@%s{k, title = {x}, series = {岩波新書 新赤版}, number = {1994}}" % kind, "bibtex")[0]
+    assert (b.series, b.series_number) == ("岩波新書 新赤版 ; 1994", "1994")
