@@ -108,37 +108,41 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
-## Batch 11 (proposal — not approved yet)
+## Batch 11 (approved 2026-12-16, merged, not released yet)
 
 Drafted 2026-12-16, after #35 (BibTeX `number` of an `@article` /
-`@techreport` is no longer read as a series number). Same theme as Batches
-5–10: use what the sources and files already give; no new sources, no new
-requests, no release without its own OK. Checked against live openBD records
-on 2026-12-16 (one request, six ISBNs; NDL not asked).
+`@techreport` is no longer read as a series number), and approved the same day
+after the 0.7.0 release, with the decisions noted on each item. Same theme as
+Batches 5–10: use what the sources and files already give; no new sources, no
+new requests, no release without its own OK. Checked against live openBD
+records on 2026-12-16 (one request, six ISBNs; NDL not asked).
 
-- [ ] **Book format (判型) from openBD.** NDL gives the size as a measure
+- [x] **Book format (判型) from openBD.** NDL gives the size as a measure
       (`18cm`), openBD gives the format: ONIX `ProductFormDetail` (JPO code
       list 175: B108 A5, B109 B5, B110 B6, B111 文庫, B112 新書, B119 四六判 …;
       live: 9784480076441 → B112, 9784065136225 → B108) and
       `hanmoto.hankeidokuji` (`新書判` for 9784004319948, whose ONIX has no
-      code). Keep it as `Book.format` (`新書`, `A5`), JSON only. Open
-      question: a new field, or fill `size` with it when NDL gave no size
-      (mixes a measure and a format name in one field)?
-- [ ] **Description and table of contents from openBD.** ONIX
+      code). (Done. Decided: a new `Book.format` field, not `size`. The code
+      becomes a short name — `A5`, `新書`, `四六判` …; a code without a Japanese
+      format name stays as the code; `hankeidokuji` is used as written when ONIX
+      has no code. JSON only.)
+- [x] **Description and table of contents from openBD.** ONIX
       `CollateralDetail.TextContent`: TextType 02 (short description), 03
       (description), 04 (table of contents); 9784480076441 has all three,
-      the other five ISBNs in today's sample none. Keep them as
-      `Book.description` / `Book.toc` in JSON. Open question: also export the
-      description as CSL `abstract` / BibTeX `abstract`? These are the
-      publisher's own texts, so the default would be JSON only.
-- [ ] **Keep the entry type when reading files back.** `loads()` reads every
+      the other five ISBNs in the sample none. Kept as `Book.description` /
+      `Book.toc` in JSON. (Done. Decided: the description is also exported as
+      CSL `abstract` and BibTeX / biblatex `abstract`; RIS gets it as `AB`, on
+      one line. `loads()` reads `abstract` and RIS `AB` / `N2` back. The table of
+      contents stays JSON only. `description` is TextType 03, else 02, preferring
+      `ContentAudience` 00.)
+- [x] **Keep the entry type when reading files back.** `loads()` read every
       BibTeX / RIS / CSL record as a book: a BibTeX `@article` or CSL
-      `article-journal` comes back as a book with the journal dropped, and a
+      `article-journal` came back as a book with the journal dropped, and a
       RIS `JOUR` record with the journal (`T2`) as its series. #35 fixed only
-      the BibTeX `number` part. Either keep the type (`Book.kind`, default
-      `book`) and the journal name, and write them back unchanged, or skip
-      records that are not books and report how many were skipped. Open
-      question: which of the two?
+      the BibTeX `number` part. (Done. Decided: keep the type and the journal
+      name and write them back unchanged, rather than skip non-books. New
+      `Book.kind`, default `book`, holds the type as written; `Book.journal`
+      the journal. Book output is unchanged.)
 
 Batches 8, 9 and 10, #29, #32 and #35 were released as 0.7.0 (2026-12-16).
 

@@ -223,8 +223,22 @@ def _title_parts(book: Book) -> Tuple[str, str]:
     return (main, book.subtitle.strip()) if main != book.title else (book.title, "")
 
 
+# BibTeX entry types whose container is a book (``booktitle``), not a journal.
+_BIBTEX_IN_BOOK = {"inproceedings", "conference", "incollection", "inbook"}
+
+
+def is_book(book: Book) -> bool:
+    """Whether ``Book.kind`` is a book (``book`` / ``BOOK``, the default)."""
+    return (book.kind or "book").strip().lower() in ("", "book")
+
+
 def to_bibtex(book: Book, *, readings: str = "") -> str:
     """Render one book as a UTF-8 BibTeX ``@book`` entry.
+
+    A record read back by :func:`hondana.loads` with another ``Book.kind``
+    is written as that entry type, with ``Book.journal`` as ``journal``
+    (``booktitle`` for ``@inproceedings`` and the other in-book types).
+    ``Book.description`` is written as biblatex ``abstract``.
 
     ``readings`` is off by default, so the entry is unchanged from 0.5.0.
     ``"yomi"`` adds pBibTeX's ``yomi`` (the author reading, for jplain /
@@ -247,9 +261,12 @@ def to_bibtex(book: Book, *, readings: str = "") -> str:
             fields.append(_bibtex_field(key, " and ".join(str(n) for n in who[role])))
             if key == "editora":
                 fields.append(_bibtex_field("editoratype", "collaborator"))
+    kind = "book" if is_book(book) else book.kind.strip()
+    if book.journal and not is_book(book):
+        fields.append(_bibtex_field("booktitle" if kind.lower() in _BIBTEX_IN_BOOK else "journal", book.journal))
     for key, value in (("series", book.series), ("number", book.series_number),
                        ("volume", book.volume), ("edition", book.edition)):
-        if value:
+        if value and not (key == "number" and not is_book(book)):
             fields.append(_bibtex_field(key, value))
     if book.publisher:
         fields.append(_bibtex_field("publisher", book.publisher))
@@ -275,8 +292,10 @@ def to_bibtex(book: Book, *, readings: str = "") -> str:
         fields.append(_bibtex_field("copyright", licence))
     if attribution:
         fields.append(_bibtex_field("note", attribution))
+    if book.description:  # biblatex
+        fields.append(_bibtex_field("abstract", book.description))
     body = ",\n".join(fields)
-    return f"@book{{{citation_key(book)},\n{body}\n}}\n"
+    return f"@{kind}{{{citation_key(book)},\n{body}\n}}\n"
 
 
 def to_ris(book: Book) -> str:
@@ -288,14 +307,21 @@ def to_ris(book: Book) -> str:
     no tag for the series number either: ``T2`` keeps ``Book.series``, which
     already holds the number (``岩波新書 新赤版 ; 1994``).
     """
-    lines = ["TY  - BOOK"]
+    lines = ["TY  - BOOK" if is_book(book) else f"TY  - {book.kind.strip()}"]
     if book.title:
         lines.append(f"TI  - {book.title}")
     who = people(book)
     for role, tag in _RIS_ROLES:
         for n in who.get(role, []):
             lines.append(f"{tag}  - {n}")
-    for tag, value in (("T2", book.series), ("VL", book.volume), ("ET", book.edition)):
+    if is_book(book) or not book.journal:
+        if book.series:
+            lines.append(f"T2  - {book.series}")
+    else:  # a journal record read back: T2 is the journal, T3 the series
+        lines.append(f"T2  - {book.journal}")
+        if book.series:
+            lines.append(f"T3  - {book.series}")
+    for tag, value in (("VL", book.volume), ("ET", book.edition)):
         if value:
             lines.append(f"{tag}  - {value}")
     if book.publisher:
@@ -314,6 +340,8 @@ def to_ris(book: Book) -> str:
     if book.language:
         tag = language_tag(book.language) or book.language
         lines.append(f"LA  - {tag}")
+    if book.description:  # one line: a RIS value ends at the line break
+        lines.append("AB  - " + " ".join(book.description.split()))
     licence, attribution = _credits(book)
     if attribution:
         for line in attribution.split("\n"):
@@ -326,7 +354,9 @@ def to_ris(book: Book) -> str:
 
 def to_csl(book: Book) -> Dict[str, Any]:
     """Return one book as a CSL-JSON item (a plain dict, not a string)."""
-    item: Dict[str, Any] = {"id": citation_key(book), "type": "book"}
+    item: Dict[str, Any] = {"id": citation_key(book), "type": "book" if is_book(book) else book.kind.strip()}
+    if book.journal and not is_book(book):
+        item["container-title"] = book.journal
     if book.title:
         item["title"] = book.title
         main, sub = _title_parts(book)
@@ -360,6 +390,8 @@ def to_csl(book: Book) -> Dict[str, Any]:
     if book.language:
         tag = language_tag(book.language) or book.language
         item["language"] = tag
+    if book.description:
+        item["abstract"] = book.description
     licence, attribution = _credits(book)
     if licence:
         item["license"] = licence

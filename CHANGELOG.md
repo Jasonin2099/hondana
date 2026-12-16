@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+Batch 11: book format, description and table of contents from openBD, and the
+entry type kept when reading files back. No new sources and no new requests.
+Not released yet.
+
+### Added
+
+- **Book format (判型) from openBD.** `Book.format` is openBD's ONIX
+  `ProductFormDetail` (JPO code list 175) as a short name: `B108` → `A5`,
+  `B109` → `B5`, `B110` → `B6`, `B111` → `文庫`, `B112` → `新書`, `B119` →
+  `四六判` … A code without a Japanese format name is kept as the code. When
+  ONIX has no code, `hanmoto.hankeidokuji` is used as written (`新書判`).
+  It is not put in `Book.size`, which stays NDL's measure (`21cm`). JSON
+  output only; no citation format has a field for it. With `merge=True` it is
+  filled like the other fields.
+- **Description and table of contents from openBD.** ONIX
+  `CollateralDetail.TextContent`: TextType 03 (description), else 02 (short
+  description), fills `Book.description`, preferring the text for all audiences
+  (`ContentAudience` 00); TextType 04 fills `Book.toc`, line breaks kept. Both
+  are in JSON output. The description, the publisher's own text, is also
+  exported as biblatex `abstract`, CSL `abstract` and RIS `AB` (RIS on one
+  line, line breaks become spaces); `loads()` reads `abstract` and RIS `AB`
+  (or `N2`) back. The table of contents is not exported.
+- **Entry type kept when reading files back.** `loads()` keeps the type of a
+  record that is not a book in `Book.kind`, as written: the BibTeX entry type
+  (`article`), the RIS `TY` (`JOUR`) or the CSL `type` (`article-journal`).
+  Books, and records without a type, stay `Book.kind == "book"`, as does every
+  lookup result. The journal name is kept in `Book.journal`: BibTeX `journal` /
+  `journaltitle` (`booktitle` for `@inproceedings`, `@conference`,
+  `@incollection`, `@inbook`), RIS `T2` of `JOUR` / `EJOUR` / `MGZN` / `NEWS` /
+  `ABST` / `JFULL` (their `T3` is the series), and CSL `container-title` of any
+  item whose type is not `book`. The exporters write the type and the journal
+  back as they were read, also when converting to another format (a RIS
+  `JOUR` becomes `@JOUR` / `"type": "JOUR"`). Before, every record came back as
+  a book, and a RIS `JOUR` record had its journal as `series`. `kind` and
+  `journal` are in JSON output only for records that are not books.
+
+
 ## 0.7.0 — 2026-12-16
 
 Batch 8, Batch 9 and Batch 10, plus three fixes (#29, #32, #35): pages and

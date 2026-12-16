@@ -39,6 +39,14 @@ What is understood:
   metadata licence, ``note`` the credit line.
 
 People with another role than author go to ``Book.contributors``.
+
+The entry type is kept: a record that is not a book (BibTeX ``@article``, RIS
+``TY  - JOUR``, CSL ``"type": "article-journal"`` …) gets ``Book.kind`` as written,
+and its journal name goes to ``Book.journal`` (BibTeX ``journal`` /
+``journaltitle``, or ``booktitle`` for the in-book types; RIS ``T2`` of a journal
+type; CSL ``container-title``). The exporters write both back as they were
+read. ``@book`` / ``BOOK`` / ``book`` stay ``Book.kind == "book"``. BibTeX ``abstract``,
+CSL ``abstract`` and RIS ``AB`` (or ``N2``) are read into ``Book.description``.
 Several authors are joined with ``"; "`` — :func:`hondana.export.split_authors`
 splits on it, so ``dumps(loads(text))`` gives the same authors back. ISBNs
 that check out are stored as 13 digits like the lookup sources do; anything
@@ -61,6 +69,8 @@ _RIS_LINE = re.compile(r"^([A-Z][A-Z0-9])  -(?: (.*))?$")
 # writes, and the American spelling.
 _RIS_LICENCE = re.compile(r"^(?:Licence|License)\s*:\s*(.+)$")
 _BIBTEX_SKIP = {"comment", "string", "preamble"}
+# BibTeX entry types whose container title is ``booktitle`` (a book or proceedings).
+_BIBTEX_IN_BOOK = {"inproceedings", "conference", "incollection", "inbook"}
 # Entry types whose ``number`` is not a number within a series: the issue of
 # a journal (@article, @periodical), the report number (@report, @techreport)
 # and the patent number (biblatex manual, § 2.2.2 "number").
@@ -162,6 +172,9 @@ def _book(
     size: str = "",
     publisher_place: str = "",
     series_number: str = "",
+    description: str = "",
+    kind: str = "",
+    journal: str = "",
 ) -> Book:
     authors = [a.strip() for a in authors if a.strip()]
     others = [(n.strip(), r) for n, r in (others or []) if n.strip()]
@@ -198,6 +211,9 @@ def _book(
         edition=(edition or "").strip(),
         licence=(licence or "").strip(),
         attribution=(attribution or "").strip(),
+        description=(description or "").strip(),
+        kind=(kind or "").strip() or "book",
+        journal=(journal or "").strip() if (kind or "").strip().lower() not in ("", "book") else "",
     )
 
 
@@ -291,7 +307,8 @@ def from_bibtex(text: str) -> List[Book]:
         m = head.search(text, i)
         if not m:
             break
-        kind, opener = m.group(1).lower(), m.group(2)
+        entry_type, opener = m.group(1), m.group(2)
+        kind = entry_type.lower()
         body, i = _braced(text, m.end(), "}") if opener == "{" else _paren(text, m.end())
         if kind in _BIBTEX_SKIP:
             continue
@@ -322,6 +339,11 @@ def from_bibtex(text: str) -> List[Book]:
             fields.get("subtitle", ""), fields.get("pagetotal", ""), "",
             fields.get("address", "") or fields.get("location", ""),
             series_number="" if kind in _BIBTEX_NUMBER_NOT_SERIES else fields.get("number", ""),
+            description=fields.get("abstract", ""),
+            # ``@book`` stays Book.kind "book"; any other entry type is kept as written
+            kind="" if kind == "book" else entry_type,
+            journal=(fields.get("booktitle", "") if kind in _BIBTEX_IN_BOOK
+                     else fields.get("journal", "") or fields.get("journaltitle", "")) if kind != "book" else "",
         ))
     return books
 
@@ -346,6 +368,7 @@ def from_ris(text: str) -> List[Book]:
     """Books from RIS records (``TY`` … ``ER``), reading the tags ``to_ris`` writes."""
     books: List[Book] = []
     rec: Optional[Dict[str, List[str]]] = None
+    ty = ""
     for line in text.lstrip("\ufeff").splitlines():
         m = _RIS_LINE.match(line.rstrip("\r"))
         if not m:
@@ -353,11 +376,12 @@ def from_ris(text: str) -> List[Book]:
         tag, value = m.group(1), (m.group(2) or "").strip()
         if tag == "TY":
             rec = {}
+            ty = value
             continue
         if rec is None:
             continue
         if tag == "ER":
-            books.append(_ris_book(rec))
+            books.append(_ris_book(rec, ty))
             rec = None
             continue
         if value:
@@ -365,7 +389,13 @@ def from_ris(text: str) -> List[Book]:
     return books
 
 
-def _ris_book(rec: Dict[str, List[str]]) -> Book:
+# RIS types whose T2 is a series, as for BOOK: books and edited books.
+_RIS_BOOK_TYPES = {"BOOK", "EBOOK", "EDBOOK"}
+# RIS types whose T2 is a journal title.
+_RIS_JOURNAL_TYPES = {"JOUR", "EJOUR", "MGZN", "NEWS", "ABST", "JFULL"}
+
+
+def _ris_book(rec: Dict[str, List[str]], ty: str = "") -> Book:
     def first(*tags: str) -> str:
         for t in tags:
             if rec.get(t):
@@ -374,12 +404,26 @@ def _ris_book(rec: Dict[str, List[str]]) -> Book:
     authors = rec.get("AU", []) + rec.get("A1", [])
     licence, attribution = _credits_from_n1(rec.get("N1", []))
     others = [(n, role) for tag, role in _RIS_OTHER_ROLES for n in rec.get(tag, [])]
+    ty = (ty or "").strip()
+    # A book keeps TY BOOK (or none) as Book.kind "book"; any other type is kept as written.
+    kind = "" if ty.upper() in ("", "BOOK") else ty
+    journal = ""
+    series = first("T2", "T3")
+    if ty.upper() in _RIS_JOURNAL_TYPES:
+        # JOUR / MGZN / NEWS …: T2 is the journal title, T3 the series
+        journal, series = first("T2"), first("T3")
+    elif kind and ty.upper() not in _RIS_BOOK_TYPES and rec.get("T2") and rec.get("T3"):
+        # another type (CHAP …) that writes both: T2 is kept as the container, T3 as the series
+        journal, series = first("T2"), first("T3")
     return _book(
         "ris", first("TI", "T1"), authors, first("PB"), first("PY", "Y1", "DA"), first("SN"),
-        licence, attribution, others, first("T2", "T3"), first("VL"), first("ET"),
+        licence, attribution, others, series, first("VL"), first("ET"),
         _ris_month(first("DA")) or _ris_month(first("PY", "Y1")),
         "", "", first("LA"),
         publisher_place=first("CY"),
+        description=first("AB", "N2"),
+        kind=kind,
+        journal=journal,
     )
 
 
@@ -434,6 +478,7 @@ def from_csl(data: Any) -> List[Book]:
         authors = [_csl_author(a) for a in item.get("author") or []]
         others = [(_csl_author(a), role) for key, role in _CSL_OTHER_ROLES for a in item.get(key) or []]
         subtitle = _csl_subtitle(item)
+        csl_type = str(item.get("type") or "").strip()
         books.append(_book(
             "csl", str(item.get("title-short") or "") if subtitle else str(item.get("title") or ""), authors, str(item.get("publisher") or ""),
             _csl_year(item.get("issued")), str(item.get("ISBN") or ""),
@@ -448,6 +493,10 @@ def from_csl(data: Any) -> List[Book]:
             size=str(item.get("dimensions") or ""),
             publisher_place=str(item.get("publisher-place") or ""),
             series_number=str(item.get("collection-number") or ""),
+            description=str(item.get("abstract") or ""),
+            # "book" (or no type) stays Book.kind "book"; any other CSL type is kept as written
+            kind="" if csl_type.lower() in ("", "book") else csl_type,
+            journal=str(item.get("container-title") or "") if csl_type.lower() not in ("", "book") else "",
         ))
     return books
 

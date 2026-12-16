@@ -195,6 +195,30 @@ class Book:
     #: Never guessed;
     #: openBD leaves it empty. JSON output only, no citation format has a field.
     series_reading: str = ""
+    #: Book format (判型) from openBD: ONIX ``ProductFormDetail`` (JPO code list
+    #: 175) as a short name — ``B108`` → ``A5``, ``B109`` → ``B5``, ``B111`` →
+    #: ``文庫``, ``B112`` → ``新書``, ``B119`` → ``四六判`` …; a code without a
+    #: Japanese format name is kept as the code. When ONIX has no code,
+    #: ``hanmoto.hankeidokuji`` as written (``新書判``). Not a measure: NDL's
+    #: ``21cm`` stays in :attr:`size`.
+    format: str = ""
+    #: Description from openBD ONIX ``CollateralDetail.TextContent``: TextType
+    #: 03 (description), else 02 (short description), preferring the text for
+    #: all audiences (``ContentAudience`` 00). The publisher's own text, as
+    #: written. Exported as ``abstract`` (BibTeX / biblatex, CSL) and RIS ``AB``.
+    description: str = ""
+    #: Table of contents from openBD ONIX ``TextContent`` TextType 04, as
+    #: written (line breaks kept). JSON output only.
+    toc: str = ""
+    #: Entry type of a record read back by :func:`hondana.loads`: the BibTeX
+    #: entry type (``article``), the RIS ``TY`` (``JOUR``) or the CSL ``type``
+    #: (``article-journal``), as written. ``book`` for books and for every
+    #: lookup result. The exporters write a non-book type back as it is.
+    kind: str = "book"
+    #: Journal name of a journal article read back by :func:`hondana.loads`
+    #: (BibTeX ``journal`` / ``journaltitle``, RIS ``JOUR`` ``T2``, CSL
+    #: ``container-title`` of an ``article-*`` item). Empty for books.
+    journal: str = ""
 
     def __bool__(self) -> bool:
         return bool(self.title)
@@ -237,9 +261,11 @@ class Book:
         for k in ("title_reading", "author_reading", "series", "volume", "edition", "issued",
                   "jpno", "ndl_bibid", "ncid", "language", "original_title", "original_language",
                   "extent", "pages", "size", "publisher_place", "subtitle",
-                  "series_number", "series_reading"):
+                  "series_number", "series_reading", "format", "description", "toc", "journal"):
             if not d[k]:
                 del d[k]
+        if d["kind"] == "book":
+            del d["kind"]
         if self.contributors:
             d["contributors"] = [{"name": n, "role": r} for n, r in self.contributors]
         else:
@@ -490,6 +516,7 @@ def _openbd(isbn: str, fetch: Fetch) -> Optional[Book]:
         person_readings=_openbd_person_readings(d),
         **_openbd_series(s), edition=_openbd_edition(d), issued=issued_month(str(s.get("pubdate") or "")),
         pages=_openbd_pages(d), subtitle=subtitle,
+        format=_openbd_format(d), description=_openbd_text(d, ("03", "02")), toc=_openbd_text(d, ("04",)),
     )
 
 
@@ -513,6 +540,59 @@ def _openbd_series(summary: "dict[str, Any]") -> "dict[str, str]":
     if series.endswith(number) and series[: -len(number)].rstrip().endswith(";"):
         return {"series": series, "volume": "", "series_number": number}
     return {"series": f"{series} ; {number}", "volume": "", "series_number": number}
+
+
+# ONIX code list 175 (Product Form Detail), the Japanese format codes of the
+# JPO list, as short names. Codes not listed here are kept as the code.
+_OPENBD_FORMATS = {
+    "B108": "A5", "B109": "B5", "B110": "B6", "B111": "文庫", "B112": "新書",
+    "B119": "四六判", "B120": "四六判変形", "B121": "A4", "B122": "A4変形",
+    "B123": "A5変形", "B124": "B5変形", "B125": "B6変形", "B126": "AB判",
+    "B127": "B7", "B128": "菊判", "B129": "菊判変形", "B130": "B4", "B134": "A5",
+    "B141": "B4変形",
+}
+
+
+def _openbd_format(payload: "dict[str, Any]") -> str:
+    """判型 of an openBD record: ONIX ``ProductFormDetail`` (list 175), else ``hanmoto.hankeidokuji``."""
+    dd = (payload.get("onix") or {}).get("DescriptiveDetail") or {}
+    if isinstance(dd, dict):
+        for code in _as_list(dd.get("ProductFormDetail")):
+            if isinstance(code, dict):
+                code = code.get("content")
+            code = str(code or "").strip().upper()
+            if code:
+                return _OPENBD_FORMATS.get(code, code)
+    han = payload.get("hanmoto") or {}
+    if isinstance(han, dict):
+        return str(han.get("hankeidokuji") or "").strip()
+    return ""
+
+
+def _openbd_text_value(value: Any) -> str:
+    if isinstance(value, dict):
+        value = value.get("content")
+    if isinstance(value, list):
+        value = "\\n".join(str(v) for v in value if isinstance(v, (str, int, float)))
+    return str(value).strip() if isinstance(value, (str, int, float)) else ""
+
+
+def _openbd_text(payload: "dict[str, Any]", types: "tuple[str, ...]") -> str:
+    """ONIX ``CollateralDetail.TextContent`` of the first ``TextType`` in ``types`` that has text.
+
+    For one type, a text for all audiences (``ContentAudience`` 00) wins over
+    one for a restricted audience.
+    """
+    cd = (payload.get("onix") or {}).get("CollateralDetail") or {}
+    items = [t for t in _as_list(cd.get("TextContent") if isinstance(cd, dict) else None) if isinstance(t, dict)]
+    for want in types:
+        same = [t for t in items if str(t.get("TextType") or "").strip().zfill(2) == want]
+        same.sort(key=lambda t: str(t.get("ContentAudience") or "00").strip().zfill(2) != "00")
+        for t in same:
+            text = _openbd_text_value(t.get("Text"))
+            if text:
+                return text
+    return ""
 
 
 def _openbd_onix_subtitle(payload: "dict[str, Any]") -> str:
@@ -924,7 +1004,8 @@ _MERGE_FIELDS = ("title", "author", "publisher", "year", "cover", "ccode", "ndc"
                  "series", "volume", "edition", "issued", "jpno", "ndl_bibid", "ncid", "language",
                  "original_title", "original_language", "person_readings",
                  "extent", "pages", "size", "publisher_place", "subtitle",
-                 "series_number", "series_reading")
+                 "series_number", "series_reading",
+                 "format", "description", "toc")
 
 
 def _merge_books(books: "list[Book]") -> Book:
