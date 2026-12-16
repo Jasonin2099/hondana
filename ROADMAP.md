@@ -140,10 +140,9 @@ on 2026-12-16 (one request, six ISBNs; NDL not asked).
       records that are not books and report how many were skipped. Open
       question: which of the two?
 
-Batches 8, 9 and 10, #29, #32 and #35 are on main but unreleased; 0.7.0 still
-needs its own OK and does not wait for this batch.
+Batches 8, 9 and 10, #29, #32 and #35 were released as 0.7.0 (2026-12-16).
 
-## Batch 10 (approved 2026-12-14, merged, not released yet)
+## Batch 10 (approved 2026-12-14 and released as 0.7.0)
 
 Drafted and approved 2026-12-14 (all three items). Drafted after #32 (openBD's series number no longer exported as the
 volume). Same theme as Batches 5–9: use what the sources already send; no new
@@ -181,10 +180,12 @@ openBD and NDL OpenSearch records on 2026-12-14 (NDL SRU answered 429).
       `Book.sort_key("series")` sorts by it, then by the series number as a
       number.)
 
-Batches 8, 9 and 10, #29 (Open Library year) and #32 are on main but
-unreleased. 0.7.0 is to be released after Batch 10, with its own OK.
+Batches 8, 9 and 10, #29 (Open Library year), #32 and #35 were released as
+0.7.0 (2026-12-16).
 
-## Batch 9 (approved 2026-12-12, merged, not released yet)
+- [x] Release 0.7.0 (GitHub Release → PyPI)
+
+## Batch 9 (approved 2026-12-12 and released as 0.7.0)
 
 Drafted and approved 2026-12-12 (all four items). Batch 8 added pages, size, place and subtitle, but only
 NDL SRU fills them, and `lookup()` asks openBD first, so most lookups still
@@ -226,7 +227,7 @@ also help merged results. Out of scope as before: citation formatting
 (pandoc / citeproc), Calil holdings, general BibTeX / RIS parsing, ISSN, new
 metadata sources.
 
-## Batch 8 (approved 2026-12-05, merged, not released yet)
+## Batch 8 (approved 2026-12-05 and released as 0.7.0)
 
 Drafted 2026-12-05 after 0.6.0 and approved the same day (all four items,
 subtitle splitting on by default). Same theme as Batches 5–7: use what the
