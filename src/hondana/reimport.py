@@ -61,6 +61,10 @@ _RIS_LINE = re.compile(r"^([A-Z][A-Z0-9])  -(?: (.*))?$")
 # writes, and the American spelling.
 _RIS_LICENCE = re.compile(r"^(?:Licence|License)\s*:\s*(.+)$")
 _BIBTEX_SKIP = {"comment", "string", "preamble"}
+# Entry types whose ``number`` is not a number within a series: the issue of
+# a journal (@article, @periodical), the report number (@report, @techreport)
+# and the patent number (biblatex manual, § 2.2.2 "number").
+_BIBTEX_NUMBER_NOT_SERIES = {"article", "periodical", "suppperiodical", "report", "techreport", "patent"}
 # Contributor roles besides the author (see hondana.export).
 _BIBTEX_OTHER_ROLES = (("editor", "editor"), ("translator", "translator"), ("illustrator", "illustrator"))
 _RIS_OTHER_ROLES = (("A2", "editor"), ("ED", "editor"), ("A4", "translator"))
@@ -317,7 +321,7 @@ def from_bibtex(text: str) -> List[Book]:
             paired,
             fields.get("subtitle", ""), fields.get("pagetotal", ""), "",
             fields.get("address", "") or fields.get("location", ""),
-            series_number=fields.get("number", ""),
+            series_number="" if kind in _BIBTEX_NUMBER_NOT_SERIES else fields.get("number", ""),
         ))
     return books
 

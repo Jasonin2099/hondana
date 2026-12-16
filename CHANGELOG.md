@@ -20,6 +20,10 @@ released yet.
   (`岩波新書 新赤版` + `1994` → `岩波新書 新赤版 ; 1994`), and RIS reads the
   number from `T2`. A number openBD sends without a series name is still
   kept as `volume`, not as `series_number`.
+  BibTeX `number` is read as the series number only for book-like entries;
+  in `@article` / `@periodical` it is the issue, in `@report` /
+  `@techreport` the report number and in `@patent` the patent number
+  (biblatex manual, `number`), so those are not read as a series number.
 - **Pages from NDL OpenSearch.** When title / author `search()` falls back
   to OpenSearch (SRU timeout, HTTP 429, 5xx), hits now carry `Book.extent`
   and `Book.pages` from `dc:extent` (`283p` → 283), with the same rule as
