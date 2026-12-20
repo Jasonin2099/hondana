@@ -264,8 +264,11 @@ class Book:
                   "series_number", "series_reading", "format", "description", "toc", "journal"):
             if not d[k]:
                 del d[k]
-        if d["kind"] == "book":
-            del d["kind"]
+        # ``kind`` / ``journal`` are JSON only for records that are not books
+        # (``BOOK`` / ``Book`` count as books, as the exporters treat them).
+        if (self.kind or "book").strip().lower() in ("", "book"):
+            d.pop("kind", None)
+            d.pop("journal", None)
         if self.contributors:
             d["contributors"] = [{"name": n, "role": r} for n, r in self.contributors]
         else:
@@ -573,7 +576,7 @@ def _openbd_text_value(value: Any) -> str:
     if isinstance(value, dict):
         value = value.get("content")
     if isinstance(value, list):
-        value = "\\n".join(str(v) for v in value if isinstance(v, (str, int, float)))
+        value = "\n".join(str(v) for v in value if isinstance(v, (str, int, float)))
     return str(value).strip() if isinstance(value, (str, int, float)) else ""
 
 

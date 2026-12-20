@@ -108,6 +108,41 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
+## Batch 12 (proposal — not approved yet)
+
+Drafted 2026-12-20, after Batch 11 was merged in #38 (openBD format /
+description / toc, and the entry type kept by `loads()`). Not approved;
+nothing implemented. Same theme as Batches 5–11: use what the sources
+already send; no new sources, no new requests, no release without its own
+OK. Checked against live openBD and NDL SRU records on 2026-12-20
+(Google Books answered 429). Batch 11 is on main but unreleased; a
+release still needs its own OK.
+
+- [ ] **Keep NDL fields from the extra request `lookup()` already makes.**
+      When openBD has no contributor roles, or lists a translator but no
+      original title, default `lookup()` already asks NDL once. Live:
+      9784873115658 comes back `openBD+NDL`, and 9784003101018 likewise,
+      but `language`, `publisher_place`, `extent` / `pages` / `size` and
+      JP番号 / NDLBibID stay empty. The NDL record already in hand has
+      them (9784873115658: `ja`, `東京`, `237p ; 21cm`, JP番号 22133671).
+      Fill those missing fields from that same response; still no extra
+      request. JSON / table output could then show JP番号 without
+      `merge=True`. Open question: only these citation / identifier
+      fields, or every missing field NDL sent?
+- [ ] **Language from openBD.** ONIX `DescriptiveDetail.Language` with
+      `LanguageRole` 01 (`LanguageCode` `jpn`) is already in the openBD
+      record `lookup()` asks first. Live: 9784480076441, 9784065136225,
+      9784101010021 and 9784480429124 have it; older records such as
+      9784003101018 do not. 9784480076441 never asks NDL (openBD already
+      has roles), so default lookup leaves `Book.language` empty even
+      though openBD sent `jpn`. Map it with the existing `language_tag()`
+      (`jpn` → `ja`). Open question: LanguageRole 01 only, or also 02
+      (original language) when `original_language` is still empty?
+
+Out of scope as before: citation formatting (pandoc / citeproc), Calil
+holdings, general BibTeX / RIS parsing, ISSN, new metadata sources.
+
+
 ## Batch 11 (approved 2026-12-16, merged, not released yet)
 
 Drafted 2026-12-16, after #35 (BibTeX `number` of an `@article` /

@@ -128,6 +128,26 @@ def test_ris_abstract_is_one_line_and_n2_is_read():
     assert loads("TY  - BOOK\nTI  - x\nN2  - 要約\nER  - \n")[0].description == "要約"
 
 
+def test_multiline_description_round_trip():
+    b = Book(isbn="9784003101018", title="吾輩は猫である", description="一行目\n\n二行目")
+    bib = dumps(b, "bibtex")
+    assert "abstract = {一行目\n\n二行目}" in bib
+    assert loads(bib)[0].description == "一行目\n\n二行目"
+    assert dumps(loads(bib)[0], "bibtex") == bib
+    assert loads(dumps(b, "csl"))[0].description == "一行目\n\n二行目"
+    # a wrapped title still collapses, as before
+    wrapped = "@book{k,\n  title = {A long\n    title},\n  abstract = {keep\nthis}\n}\n"
+    back = loads(wrapped)[0]
+    assert back.title == "A long title" and back.description == "keep\nthis"
+
+
+def test_openbd_text_list_keeps_line_breaks():
+    rec = {"onix": {"CollateralDetail": {"TextContent": [
+        {"TextType": "04", "ContentAudience": "00", "Text": ["第一章", "第二章"]},
+    ]}}}
+    assert _openbd_text(rec, ("04",)) == "第一章\n第二章"
+
+
 def test_book_without_description_exports_as_before():
     b = Book(isbn="9784003101018", title="吾輩は猫である")
     assert "abstract" not in to_bibtex(b) and "AB  -" not in to_ris(b) and "abstract" not in to_csl(b)
@@ -233,6 +253,9 @@ def test_kind_and_journal_in_json_only_when_not_a_book():
     assert art.to_dict()["kind"] == "article" and art.to_dict()["journal"] == "文学"
     d = book.to_dict()
     assert "kind" not in d and "journal" not in d
+    # exporters treat BOOK / Book as books; JSON should too, even if journal is set
+    handmade = Book(isbn="", title="x", kind="BOOK", journal="文学")
+    assert "kind" not in handmade.to_dict() and "journal" not in handmade.to_dict()
 
 
 def test_lookup_results_are_books():
@@ -240,3 +263,23 @@ def test_lookup_results_are_books():
     assert b.kind == "book" and b.journal == ""
     assert to_bibtex(b).startswith("@book{") and to_ris(b).startswith("TY  - BOOK\n")
     assert to_csl(b)["type"] == "book"
+
+
+def test_kind_case_and_cli_convert(tmp_path, capsys):
+    from hondana.__main__ import main
+
+    assert loads("@BOOK{k, title={T}}\n")[0].kind == "book"
+    art = loads("@Article{k, title={T}, journal={文学}}\n")[0]
+    assert (art.kind, art.journal) == ("Article", "文学")
+    assert loads("TY  - book\nTI  - T\nER  - \n")[0].kind == "book"
+    csl = loads('{"type":"Book","title":"T","container-title":"J"}')[0]
+    assert csl.kind == "book" and csl.journal == ""
+    mixed = loads('{"type":"Article-Journal","title":"T","container-title":"文学"}')[0]
+    assert (mixed.kind, mixed.journal) == ("Article-Journal", "文学")
+
+    src = tmp_path / "note.bib"
+    src.write_text("@book{k, title={T}, abstract={一行目\n二行目}}\n", encoding="utf-8")
+    assert main(["convert", str(src), "--to", "json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out[0]["description"] == "一行目\n二行目"
+    assert "kind" not in out[0] and "journal" not in out[0]

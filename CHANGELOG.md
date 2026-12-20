@@ -38,6 +38,17 @@ Not released yet.
   a book, and a RIS `JOUR` record had its journal as `series`. `kind` and
   `journal` are in JSON output only for records that are not books.
 
+### Fixed
+
+- **BibTeX `abstract` keeps its line breaks.** `to_bibtex` already wrote a
+  multiline `Book.description` with the line breaks; `loads()` collapsed every
+  BibTeX field's whitespace, so reading that entry back turned the breaks into
+  spaces. `abstract` now keeps them (CSL already did; RIS still writes one
+  line). Other BibTeX fields still collapse wrapped lines.
+- **JSON `kind` / `journal` follow the exporters.** `to_dict()` left `kind` in
+  the output when it was `BOOK` or `Book`, and left `journal` on a book if it
+  was set. Both are omitted for books, as for `kind == "book"`.
+
 
 ## 0.7.0 — 2026-12-16
 
