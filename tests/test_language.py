@@ -83,6 +83,14 @@ def test_language_round_trip(fmt):
     assert dumps(back, fmt) == text
 
 
+def test_default_lookup_fills_language_from_the_extra_ndl_request():
+    obd = (200, json.dumps([{"summary": {"title": "吾輩は猫である", "author": "夏目漱石"}}]))
+    def fetch(url, params, timeout):
+        return obd if "openbd" in url else NDL_JA if "ndl" in url else (404, "")
+    b = lookup("9784003101018", fetch=fetch, order=("openbd", "ndl"))
+    assert b.language == "ja" and b.source == "openBD+NDL"
+
+
 def test_merge_fills_language_from_ndl():
     obd = (200, json.dumps([{"summary": {"title": "吾輩は猫である", "author": "夏目漱石"}}]))
     def fetch(url, params, timeout):

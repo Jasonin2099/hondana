@@ -47,6 +47,8 @@ and its journal name goes to ``Book.journal`` (BibTeX ``journal`` /
 type; CSL ``container-title``). The exporters write both back as they were
 read. ``@book`` / ``BOOK`` / ``book`` stay ``Book.kind == "book"``. BibTeX ``abstract``,
 CSL ``abstract`` and RIS ``AB`` (or ``N2``) are read into ``Book.description``.
+BibTeX ``abstract`` keeps its line breaks; other BibTeX fields still collapse
+whitespace, as wrapped titles need.
 Several authors are joined with ``"; "`` — :func:`hondana.export.split_authors`
 splits on it, so ``dumps(loads(text))`` gives the same authors back. ISBNs
 that check out are stored as 13 digits like the lookup sources do; anything
@@ -234,12 +236,23 @@ def _series_kept_joined(series: str, number: str) -> str:
 
 # --- BibTeX -----------------------------------------------------------------
 
-def _bibtex_unescape(value: str) -> str:
+def _bibtex_unescape(value: str, *, keep_newlines: bool = False) -> str:
     for src, dst in _BIBTEX_UNESCAPE:
         value = value.replace(src, dst)
     # Remaining braces only protect case ({NHK}); drop them.
     value = value.replace("{", "").replace("}", "")
-    value = re.sub(r"\s+", " ", value).strip()
+    if keep_newlines:
+        # ``abstract`` is the publisher's description: keep paragraph breaks,
+        # collapse only the spaces / tabs BibTeX wrapping may add on a line.
+        value = value.replace("\r\n", "\n").replace("\r", "\n")
+        lines = [re.sub(r"[ \t\f\v]+", " ", line).strip() for line in value.split("\n")]
+        while lines and not lines[0]:
+            lines.pop(0)
+        while lines and not lines[-1]:
+            lines.pop()
+        value = "\n".join(lines)
+    else:
+        value = re.sub(r"\s+", " ", value).strip()
     return value.replace("\x00", "\\").replace("\x01", "{").replace("\x02", "}")
 
 
@@ -282,7 +295,7 @@ def _bibtex_fields(body: str) -> Dict[str, str]:
             n = re.match(r"[^,}\s]*", body[i:])
             raw = n.group(0) if n else ""
             i += len(raw)
-        fields.setdefault(name, _bibtex_unescape(raw))
+        fields.setdefault(name, _bibtex_unescape(raw, keep_newlines=(name == "abstract")))
     return fields
 
 

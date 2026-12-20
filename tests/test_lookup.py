@@ -37,8 +37,8 @@ def test_first_source_wins():
     calls = []
     b = lookup("4003101014", fetch=fake({"openbd": OBD, "ndl": NDL}, calls))
     assert b.source == "openBD" and b.year == "1990" and len(calls) == 2
-    # first-wins still holds; the second call is NDL, asked only for roles
-    # (this NDL fixture has no 責任表示, so contributors stay empty)
+    # first-wins still holds; the second call is NDL, asked because roles
+    # are missing (this NDL fixture has no 責任表示, so contributors stay empty)
     assert "openbd" in calls[0] and "ndl" in calls[1] and b.contributors == []
 
 
@@ -202,8 +202,9 @@ def test_merge_first_nonempty_wins_per_field():
 def test_merge_false_still_first_wins():
     calls = []
     b = lookup(ISBN, fetch=fake({"openbd": OBD_SPARSE, "ndl": NDL}, calls), merge=False)
-    assert b.source == "openBD" and b.publisher == "" and len(calls) == 2
-    # NDL is asked for roles only; publisher is not taken from it
+    assert b.title == "吾輩は猫である" and b.author == "夏目漱石"  # from openBD
+    assert b.publisher == "岩波書店" and b.year == "1990"  # empty on openBD, filled from NDL
+    assert b.source == "openBD+NDL" and len(calls) == 2
 
 
 def test_merge_raw_keeps_first_body():

@@ -5,9 +5,11 @@ CiNii Books is available as an optional extra source (``order=(..., "cinii")``).
 Each source is tried on its own; one timing out never skips the rest.
 ``lookup(..., merge=True)`` queries every source and fills missing fields;
 ``lookup()`` (even without ``merge``) asks NDL once more when the first
-source has no contributor roles. ISBN lookups at NDL use SRU (so the
-book's language is filled in), and so does title search (OpenSearch only
-as a fallback when SRU fails).
+source has no contributor roles, and fills every missing field from that
+NDL response. ISBN lookups at NDL use SRU (so the book's language is
+filled in), and so does title search (OpenSearch only as a fallback when
+SRU fails). openBD ONIX ``Language`` also fills ``Book.language`` /
+``original_language``.
 ``lookup_id()`` looks a book up by JP番号, NDLBibID or NCID when there is no ISBN.
 ``lookup_many()`` batches ISBNs with an optional ``rate`` limit.
 ``search()`` looks up a title or author (no ISBN) via NDL Search and
@@ -149,12 +151,14 @@ class Book:
     ndl_bibid: str = ""
     ncid: str = ""
     #: Book language as BCP 47 (``ja``, ``en``, ``zh-CN``). From NDL
-    #: ``dcterms:language`` (ISO 639-2 ``jpn``) or Google Books ``language``.
+    #: ``dcterms:language`` (ISO 639-2 ``jpn``), Google Books ``language``,
+    #: or openBD ONIX ``Language`` with ``LanguageRole`` 01.
     language: str = ""
     #: Original title of a translated work (NDL ``dcterms:description``
     #: 「原タイトル: …」) and the language it was written in (NDL
-    #: ``dcndl:originalLanguage``, BCP 47). Never guessed; empty for books
-    #: the source does not mark as translations.
+    #: ``dcndl:originalLanguage``, or openBD ONIX ``LanguageRole`` 02,
+    #: BCP 47). Never guessed; empty for books the source does not mark
+    #: as translations.
     original_title: str = ""
     original_language: str = ""
     #: ``(name, reading)`` for each person the source gave a reading for (NDL
@@ -264,8 +268,11 @@ class Book:
                   "series_number", "series_reading", "format", "description", "toc", "journal"):
             if not d[k]:
                 del d[k]
-        if d["kind"] == "book":
-            del d["kind"]
+        # ``kind`` / ``journal`` are JSON only for records that are not books
+        # (``BOOK`` / ``Book`` count as books, as the exporters treat them).
+        if (self.kind or "book").strip().lower() in ("", "book"):
+            d.pop("kind", None)
+            d.pop("journal", None)
         if self.contributors:
             d["contributors"] = [{"name": n, "role": r} for n, r in self.contributors]
         else:
@@ -508,6 +515,7 @@ def _openbd(isbn: str, fetch: Fetch) -> Optional[Book]:
         return None
     ccode, ndc = _openbd_classifiers(d)
     title, subtitle = _openbd_title(str(s.get("title") or ""), d)
+    language, original_language = _openbd_languages(d)
     return Book(
         isbn, title, s.get("author", ""), s.get("publisher", ""),
         (s.get("pubdate") or "")[:4], _https(s.get("cover", "")), "openBD",
@@ -517,6 +525,7 @@ def _openbd(isbn: str, fetch: Fetch) -> Optional[Book]:
         **_openbd_series(s), edition=_openbd_edition(d), issued=issued_month(str(s.get("pubdate") or "")),
         pages=_openbd_pages(d), subtitle=subtitle,
         format=_openbd_format(d), description=_openbd_text(d, ("03", "02")), toc=_openbd_text(d, ("04",)),
+        language=language, original_language=original_language,
     )
 
 
@@ -573,7 +582,7 @@ def _openbd_text_value(value: Any) -> str:
     if isinstance(value, dict):
         value = value.get("content")
     if isinstance(value, list):
-        value = "\\n".join(str(v) for v in value if isinstance(v, (str, int, float)))
+        value = "\n".join(str(v) for v in value if isinstance(v, (str, int, float)))
     return str(value).strip() if isinstance(value, (str, int, float)) else ""
 
 
@@ -632,6 +641,36 @@ def _openbd_title(title: str, payload: "dict[str, Any]") -> "tuple[str, str]":
     if onix in title:  # already part of the summary title in some other form
         return title, onix if Book("", title, subtitle=onix).main_title != title else ""
     return f"{title.strip()}{_ISBD_SEP}{onix}", onix
+
+
+def _openbd_languages(payload: "dict[str, Any]") -> "tuple[str, str]":
+    """``(language, original_language)`` from ONIX ``DescriptiveDetail.Language``.
+
+    ``LanguageRole`` 01 is the language of the text (``Book.language``);
+    02 is the original language of a translation (``Book.original_language``).
+    Codes go through :func:`language_tag` (``jpn`` → ``ja``). The first usable
+    code of each role wins. A missing role is treated as 01.
+    """
+    dd = (payload.get("onix") or {}).get("DescriptiveDetail") or {}
+    language = original = ""
+    if not isinstance(dd, dict):
+        return "", ""
+    for item in _as_list(dd.get("Language")):
+        role, code = "01", item
+        if isinstance(item, dict):
+            role = str(item.get("LanguageRole") or "01").strip() or "01"
+            code = item.get("LanguageCode")
+            if isinstance(code, dict):
+                code = code.get("content")
+        tag = language_tag(str(code or ""))
+        if not tag:
+            continue
+        role = role.zfill(2) if role.isdigit() else role
+        if role == "01" and not language:
+            language = tag
+        elif role == "02" and not original:
+            original = tag
+    return language, original
 
 
 def _openbd_pages(payload: "dict[str, Any]") -> int:
@@ -1050,7 +1089,12 @@ def _fill_from_ndl(
     timeouts: Optional["dict[str, float]"],
     on_error: Optional[Callable[[str, BaseException], None]],
 ) -> Book:
-    """Fill ``Book.contributors`` and the original title from NDL. On failure the book is unchanged."""
+    """Fill every missing field from the NDL response already requested.
+
+    The first source keeps every field it already filled. A subtitle taken
+    from NDL is kept only when it belongs to the title in use. On failure
+    the book is unchanged.
+    """
     f = fetch if not timeouts or "ndl" not in timeouts else _with_timeout(fetch, timeouts["ndl"])
     try:
         ndl = _ndl(isbn, f)
@@ -1058,13 +1102,23 @@ def _fill_from_ndl(
         if on_error:
             on_error("ndl", e)
         return book
-    used = False
-    if ndl and ndl.contributors and not book.contributors:
-        book.contributors = ndl.contributors
-        used = True
-    if ndl and ndl.original_title and not book.original_title:
-        book.original_title, book.original_language = ndl.original_title, ndl.original_language
-        used = True
+    if not ndl:
+        return book
+    before = {name: getattr(book, name) for name in _MERGE_FIELDS}
+    for name in _MERGE_FIELDS:
+        if not getattr(book, name) and getattr(ndl, name):
+            setattr(book, name, getattr(ndl, name))
+    if not before["subtitle"] and book.subtitle and book.main_title == book.title:
+        # NDL's subtitle does not belong to the title the first source gave
+        book.subtitle = ""
+    if not book.series:
+        book.series_number = book.series_reading = ""
+    else:
+        if book.series_number and not series_number_of(book.series):
+            book.series = f"{book.series} ; {book.series_number}"
+        elif not book.series_number:
+            book.series_number = series_number_of(book.series)
+    used = any(getattr(book, name) != before[name] for name in _MERGE_FIELDS)
     if used and book.source and "NDL" not in book.source.split("+"):
         book.source = f"{book.source}+NDL"
     return book
@@ -1102,14 +1156,14 @@ def lookup(
 
     ``merge=True`` queries every source in ``order`` and fills missing fields from
     later ones (first non-empty wins per field). Default ``False`` keeps the
-    first-wins behaviour, except for contributor roles and the original
-    title: when the winning source has no roles, or its roles include a
-    translator but it has no ``original_title``, and ``"ndl"`` is in
-    ``order`` but has not been tried yet, NDL is asked once to fill
-    ``Book.contributors`` (openBD often leaves them empty) and
-    ``Book.original_title`` / ``original_language``. If that request fails or
-    NDL has neither, the original record is kept. Other fields are not
-    taken from NDL in this step.
+    first-wins behaviour, except when the winning source has no roles, or
+    its roles include a translator but it has no ``original_title``, and
+    ``"ndl"`` is in ``order`` but has not been tried yet: NDL is asked once
+    and every field the winning source left empty is filled from that
+    response (roles, language, place, extent, identifiers, …). Fields the
+    first source already filled are kept. A subtitle from NDL is kept only
+    when it belongs to the title in use. If that request fails, the
+    original record is kept.
 
     ``"jpsearch"`` (Japan Search) is opt-in: ``order=(..., "jpsearch")``.
     It matches the ISBN exactly through the SPARQL endpoint, applies each
