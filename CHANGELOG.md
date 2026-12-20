@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+Batch 12: missing fields from the extra NDL request `lookup()` already
+makes, and language from openBD. No new sources and no new requests. Not
+released yet.
+
+### Added
+
+- **Missing fields from the extra NDL request.** When the first source
+  has no contributor roles, or lists a translator but no original title,
+  default `lookup()` already asks NDL once. That response now fills every
+  field still empty (`language`, `publisher_place`, `extent` / `pages` /
+  `size`, JP番号 / NDLBibID, readings, original title, …), not only roles
+  and the original title. Fields the first source already filled are
+  kept. `split_subtitle=False` still leaves `Book.subtitle` empty. A
+  subtitle from NDL is kept only when it belongs to the title in use.
+  `source` becomes e.g. `openBD+NDL` when any field came from NDL. No
+  extra request.
+- **Language from openBD.** ONIX `DescriptiveDetail.Language`:
+  `LanguageRole` 01 fills `Book.language`, 02 fills
+  `Book.original_language` when still empty. Codes go through
+  `language_tag()` (`jpn` → `ja`). A default lookup of a record that
+  already has roles (so NDL is not asked) can now carry `language`.
+
 Batch 11: book format, description and table of contents from openBD, and the
 entry type kept when reading files back. No new sources and no new requests.
 Not released yet.

@@ -340,8 +340,10 @@ Roles in each format: BibTeX `editor`, and the biblatex fields `translator`,
 `A2` (editor) and `A4` (translator) — RIS has no tag for 監修 or
 illustrators; CSL `editor`, `translator`, `illustrator`,
 `editorial-director` (監修). openBD often sends no roles at all;
-default `lookup()` then asks NDL once to fill them (the first source's
-other fields are kept). `merge=True` still fills every missing field.
+default `lookup()` then asks NDL once and fills every field still empty
+from that response (roles, language, place, extent, identifiers, …).
+Fields the first source already filled are kept. `merge=True` still
+queries every source.
 
 From the shell: `python -m hondana lookup --format bibtex 9784003101018`
 (also `--format ris` and `--format csl`). To add kana sort keys for Japanese
@@ -350,7 +352,7 @@ LaTeX (off by default), pass `to_bibtex(book, readings="yomi")` for pBibTeX
 flag on the CLI: `--readings yomi`. The readings are the ones the source
 already sent; nothing is guessed. Japan Search records also write the
 metadata licence and 出典 credit line into the entry (BibTeX `copyright` /
-`note`, RIS `N1`, CSL `license` / `note`); see [japan-search.md](japan-search.md). NDL ISBN lookups and title / author search use SRU so the book's language is filled in (OpenSearch usually omitted it; it is only the search fallback now). When the source states the book's language (NDL, Google Books), it is stored as `Book.language` (BCP 47, `ja`) and written as biblatex `langid`, RIS `LA` and CSL `language`.
+`note`, RIS `N1`, CSL `license` / `note`); see [japan-search.md](japan-search.md). NDL ISBN lookups and title / author search use SRU so the book's language is filled in (OpenSearch usually omitted it; it is only the search fallback now). When the source states the book's language (NDL, Google Books, or openBD ONIX `Language` with `LanguageRole` 01), it is stored as `Book.language` (BCP 47, `ja`) and written as biblatex `langid`, RIS `LA` and CSL `language`. openBD `LanguageRole` 02 fills `Book.original_language` when that field is still empty.
 
 ## Cite a translation with its original title
 
@@ -361,7 +363,8 @@ hondana keeps both on `Book.original_title` / `Book.original_language`
 any other title form). BibTeX gets biblatex `origtitle` / `origlanguage`,
 CSL-JSON gets `original-title`. RIS has no tag for it. Default `lookup()`
 asks NDL once when the first source (openBD) lists a translator but no
-original title.
+original title, and fills every other missing field from that same
+response.
 
 ```python
 from hondana import lookup, to_bibtex
@@ -408,6 +411,11 @@ Which source fills what:
 | openBD | ONIX `Extent` (type 11, unit 03; publisher-supplied) | – | – | – | ONIX `Subtitle`, or a summary title in ` : ` form |
 | Open Library | `number_of_pages` or a plain `N p.` | `pagination` | – | first of `publish_places` | – |
 | Google Books | `pageCount` | – | – | – | `subtitle` |
+
+When default `lookup()` already asks NDL for roles or the original title,
+empty `extent` / `pages` / `size` / `publisher_place` are filled from that
+NDL record too. `split_subtitle=False` still leaves `Book.subtitle` empty.
+A subtitle from NDL is kept only when it belongs to the title in use.
 
 openBD writes the main title and the ONIX subtitle apart; hondana joins them
 into `title` as `main : sub`, exactly as NDL writes it, so `main_title` and
