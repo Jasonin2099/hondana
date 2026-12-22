@@ -1370,12 +1370,14 @@ def _extent_parts(raw: str) -> "tuple[str, int, str]":
 
     ``pages`` only when the first part is a plain ``Np``; ``xii, 237p``,
     ``421p 図版`` and ``3冊`` keep the extent string and leave it 0.
-    ``size`` is the ``21cm`` part when there is one.
+    ``size`` is the ``21cm`` part when there is one. ``extent`` is kept as
+    the source wrote it; pages and size are read after folding full-width
+    digits and letters (NDL sometimes writes ``２２２ｐ ; １６ｃｍ``).
     """
     extent = " ".join((raw or "").split())
     if not extent:
         return "", 0, ""
-    parts = [p.strip() for p in extent.split(";")]
+    parts = [p.strip() for p in width(extent).split(";")]
     m = _PLAIN_PAGES.match(parts[0])
     pages = int(m.group(1)) if m else 0
     size = ""

@@ -108,6 +108,55 @@ Citation *formatting* (APA, Chicago, …) should stay a recipe that pipes
 CSL-JSON to pandoc or citeproc, not a new formatter in this library.
 
 
+## Batch 13 (proposal — awaiting user approval)
+
+Drafted 2026-12-22, after Batch 12 was merged in #39 (missing fields
+from the extra NDL request, and language from openBD). Not approved.
+Same theme as Batches 5–12: use what the sources already send; no new
+sources, no new requests, no release without its own OK. Checked
+against live openBD and NDL SRU / OpenSearch records on 2026-12-22
+(Google Books answered 429). Batch 12 is on main but unreleased; a
+release still needs its own OK.
+
+- [ ] **NDC from NDL.** `Book.ndc` is filled only from openBD
+      `hanmoto.ndccode`. NDL already sends the class mark on the
+      record `lookup()` / `search()` fetch: SRU `dc:subject` with
+      datatype `NDC8` (`913.6` for 9784101010021 倫敦塔・幻影の盾,
+      checked live) and OpenSearch `dc:subject` `dcndl:NDC9` /
+      `NDC8` (same ISBN) or `NDC10` (fixture
+      `ndl_opensearch_9784004319948.xml`: `361.234`). openBD of
+      9784101010021 has no `ndccode`, and that record already has
+      roles so default `lookup()` does not ask NDL; `merge=True`,
+      `order=("ndl",)`, and the extra NDL request Batch 12 already
+      makes would then fill `ndc`. Prefer NDC10, else NDC9, else
+      NDC8, and keep openBD’s mark when it is already set. Labels
+      stay the ten main classes `ndc_class()` already ships.
+- [ ] **Size from openBD Measure.** `Book.size` is NDL’s `21cm`.
+      openBD sometimes sends ONIX `DescriptiveDetail.Measure` with
+      `MeasureType` 01 (height) and `MeasureUnitCode` `mm`: live
+      9784101010021 has `150` `mm`. That record has roles and
+      Language, so default `lookup()` never asks NDL and `size`
+      stays empty, even though openBD also sent `Extent` 307 pages.
+      Fill `Book.size` from that height when NDL has not already
+      set it. Open question: keep `150mm` as written, or write
+      `15cm` to match NDL (NDL’s own size for this ISBN is `16cm`,
+      a different printing or rounding). JSON / CSL `dimensions`
+      only, as `size` is today.
+- [ ] **Subtitle reading from openBD.** Batch 9 keeps the ONIX
+      subtitle, and Batch 5 keeps the main title’s `collationkey`
+      as `Book.title_reading`. The subtitle’s own `collationkey` is
+      dropped: live 9784480076441 女の氏名誕生 has
+      `ジンメイヘノコダワリハイカニシテウマレタノカ`. NDL’s
+      `dcndl:titleTranscription` already includes the subtitle
+      reading after ` : `. Keep the openBD subtitle reading for
+      JSON / sorting, like `series_reading`; no citation format
+      has a field for it. `split_subtitle=False` would leave it
+      empty, as it does `Book.subtitle`.
+
+Out of scope as before: citation formatting (pandoc / citeproc), Calil
+holdings, general BibTeX / RIS parsing, ISSN, new metadata sources.
+
+
 ## Batch 12 (approved 2026-12-20, not released yet)
 
 Drafted 2026-12-20, after Batch 11 was merged in #38 (openBD format /
