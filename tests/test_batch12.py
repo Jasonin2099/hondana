@@ -1,7 +1,8 @@
 """Batch 12: missing fields from the extra NDL request, and openBD Language."""
 import json
 
-from hondana import lookup
+from hondana import dumps, loads, lookup, to_bibtex, to_csl, to_ris
+from hondana.__main__ import _format_table
 from hondana.lookup import _openbd_languages
 
 ISBN = "9784873115658"
@@ -195,6 +196,16 @@ def test_openbd_language_role_01_and_02():
         {"LanguageRole": "01", "LanguageCode": "jpn"},
         {"LanguageRole": "02", "LanguageCode": "fre"},
     ]}}}) == ("en", "fr")
+    # malformed / repeated entries: skip unusable codes and other roles
+    assert _openbd_languages({"onix": {"DescriptiveDetail": {"Language": [
+        None, "jpn", 3, {"LanguageRole": "03", "LanguageCode": "eng"},
+        {"LanguageRole": "02", "LanguageCode": "xyz"},
+        {"LanguageRole": "02", "LanguageCode": "fre"},
+        {"LanguageRole": "02", "LanguageCode": "eng"},
+    ]}}}) == ("ja", "fr")
+    assert _openbd_languages({"onix": {"DescriptiveDetail": {"Language": [
+        {"LanguageRole": 2, "LanguageCode": "eng"},
+    ]}}}) == ("", "en")
 
 
 def test_lookup_reads_openbd_language_without_asking_ndl():
@@ -213,6 +224,62 @@ def test_lookup_reads_openbd_language_without_asking_ndl():
     assert b.language == "ja" and b.original_language == "en"
     assert b.source == "openBD" and len(calls) == 1
     assert b.to_dict()["language"] == "ja" and b.to_dict()["original_language"] == "en"
+
+
+def test_extra_ndl_fill_reads_fullwidth_extent():
+    """Live NDL for 9784101010021 writes extent as ２２２ｐ ; １６ｃｍ (2026-12-22)."""
+    rec = _openbd({"title": "倫敦塔・幻影の盾", "author": "夏目漱石", "publisher": "新潮社"})
+    ndl = _sru("""<searchRetrieveResponse><records><record><recordData>
+<dcndl:BibResource>
+  <dcterms:title>倫敦塔</dcterms:title>
+  <dc:creator>夏目漱石 著</dc:creator>
+  <dcterms:language>jpn</dcterms:language>
+  <dcterms:extent>２２２ｐ ; １６ｃｍ</dcterms:extent>
+  <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/JPNO">123</dcterms:identifier>
+</dcndl:BibResource>
+</recordData></record></records></searchRetrieveResponse>""")
+    b = lookup("9784101010021", fetch=_fetch(rec, ndl), retry=False)
+    assert b.extent == "２２２ｐ ; １６ｃｍ"
+    assert (b.pages, b.size) == (222, "16cm")
+    assert b.language == "ja" and b.source == "openBD+NDL"
+    d = b.to_dict()
+    assert d["pages"] == 222 and d["size"] == "16cm" and d["language"] == "ja"
+    assert to_csl(b)["number-of-pages"] == "222" and to_csl(b)["dimensions"] == "16cm"
+    assert "pagetotal = {222}" in to_bibtex(b)
+    assert "LA  - ja" in to_ris(b)
+    table = _format_table([b])
+    assert "JP:123" in table
+    for fmt in ("bibtex", "csl"):
+        back = loads(dumps(b, fmt), fmt)[0]
+        assert back.pages == 222 and back.language == "ja"
+        if fmt == "csl":
+            assert back.size == "16cm"
+
+
+def test_merge_and_split_subtitle_false_with_openbd_language():
+    rec = _openbd(
+        {"title": READABLE_TITLE, "author": "Boswell", "publisher": "オーム社"},
+        {"DescriptiveDetail": {
+            "Contributor": [{"ContributorRole": ["A01"], "PersonName": {"content": "Boswell"}}],
+            "Language": [
+                {"LanguageRole": "01", "LanguageCode": "jpn"},
+                {"LanguageRole": "02", "LanguageCode": "eng"},
+            ],
+        }},
+    )
+    # roles without a translator: default lookup does not ask NDL
+    calls = []
+    dflt = lookup(ISBN, fetch=_fetch(rec, calls=calls), retry=False)
+    assert dflt.language == "ja" and dflt.original_language == "en"
+    assert dflt.source == "openBD" and len(calls) == 1
+    assert dflt.subtitle == READABLE_SUB
+    merged = lookup(ISBN, fetch=_fetch(rec), retry=False, merge=True)
+    assert merged.language == "ja" and merged.original_language == "en"
+    assert merged.original_title == "The Art of Readable Code"
+    assert merged.extent == "237p ; 21cm" and merged.source == "openBD+NDL"
+    off = lookup(ISBN, fetch=_fetch(rec), retry=False, merge=True, split_subtitle=False)
+    assert off.subtitle == "" and off.title == READABLE_TITLE
+    assert off.language == "ja" and off.pages == 237
 
 
 def test_openbd_original_language_kept_when_ndl_fills_original_title():

@@ -95,10 +95,24 @@ def test_live_record_gives_extent_pages_and_size():
     ("1冊(ページ付なし) ; 26cm", 0, "26cm"),
     ("25 x 18cm", 0, ""),
     ("237p ; 21 x 15cm", 237, "21 x 15cm"),
+    # Live NDL SRU / OpenSearch for 9784101010021 (倫敦塔, checked 2026-12-22)
+    # writes the same statement in full-width digits and letters.
+    ("２２２ｐ ; １６ｃｍ", 222, "16cm"),
+    ("２２２p ; １６cm", 222, "16cm"),
+    ("222ｐ ; 16ｃｍ", 222, "16cm"),
+    ("２２２ｐ ； １６ｃｍ", 222, "16cm"),
 ])
 def test_extent_parsing(extent, pages, size):
     got = _ndl_extent("<dcterms:extent>%s</dcterms:extent>" % extent)
     assert got == (extent, pages, size)
+
+
+def test_fullwidth_extent_keeps_the_raw_string():
+    raw = "２２２ｐ ; １６ｃｍ"
+    assert _ndl_extent("<dcterms:extent>%s</dcterms:extent>" % raw) == (raw, 222, "16cm")
+    from hondana.lookup import _book_from_ndl_item
+    b = _book_from_ndl_item("<title>倫敦塔</title><dc:extent>%s</dc:extent>" % raw)
+    assert (b.extent, b.pages, b.size) == (raw, 222, "16cm")
 
 
 def test_no_extent():

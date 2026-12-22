@@ -24,6 +24,17 @@ released yet.
   `language_tag()` (`jpn` → `ja`). A default lookup of a record that
   already has roles (so NDL is not asked) can now carry `language`.
 
+### Fixed
+
+- **NDL extent in full-width digits and letters.** Some NDL SRU and
+  OpenSearch records write `dcterms:extent` / `dc:extent` as
+  `２２２ｐ ; １６ｃｍ` (live: 9784101010021, 2026-12-22). `Book.extent` kept
+  that string, but `pages` and `size` stayed empty, so JSON, CSL
+  `number-of-pages` / `dimensions` and biblatex `pagetotal` missed them.
+  Pages and size are now read after folding full-width digits and
+  letters; `extent` is still the source’s own wording. ASCII extents
+  (`237p ; 21cm`) are unchanged.
+
 Batch 11: book format, description and table of contents from openBD, and the
 entry type kept when reading files back. No new sources and no new requests.
 Not released yet.
