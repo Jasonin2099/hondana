@@ -114,6 +114,26 @@ def test_csl_variants():
         from_csl(["not an object"])
 
 
+def test_csl_utf8_bom_string():
+    # sniff() strips a leading BOM and reports csl; json.loads used to reject it.
+    text = "\ufeff" + dumps(NEKO, "csl")
+    assert sniff(text) == "csl"
+    (b,) = loads(text)
+    assert b.title == "吾輩は猫である" and b.isbn == "9784003101018"
+    assert from_csl(text)[0].title == b.title
+
+
+def test_csl_name_field_not_array():
+    # A string used to be iterated as characters ("夏; 目; 漱; 石"); a dict as keys.
+    (s,) = from_csl([{"title": "A", "author": "夏目漱石"}])
+    assert s.author == "夏目漱石"
+    (d,) = from_csl([{"title": "A", "author": {"literal": "夏目漱石"}}])
+    assert d.author == "夏目漱石"
+    (e,) = from_csl([{"title": "A", "author": [{"literal": "夏目漱石"}], "translator": "角征典"}])
+    assert e.author == "夏目漱石"
+    assert e.contributors == [("夏目漱石", "author"), ("角征典", "translator")]
+
+
 def test_sniff():
     assert sniff("  [ ]") == "csl"
     assert sniff("{}") == "csl"

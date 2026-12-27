@@ -451,6 +451,18 @@ def _csl_author(name: Any) -> str:
     return f"{family}, {given}" if family and given else family or given
 
 
+def _csl_people(value: Any) -> List[Any]:
+    """CSL name fields are arrays. A lone string or object is one person;
+    iterating a string would otherwise split it into characters."""
+    if not value:
+        return []
+    if isinstance(value, (str, dict)):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return []
+
+
 def _csl_year(issued: Any) -> str:
     if not isinstance(issued, dict):
         return str(issued or "")
@@ -481,15 +493,19 @@ def _csl_subtitle(item: Dict[str, Any]) -> str:
 
 def from_csl(data: Any) -> List[Book]:
     """Books from CSL-JSON: a JSON string, one item dict, or a list of items."""
-    if isinstance(data, (str, bytes)):
+    if isinstance(data, str):
+        # json.loads rejects a UTF-8 BOM in a str; sniff() and from_ris() already
+        # accept one, and CLI convert of a file uses utf-8-sig.
+        data = json.loads(data.lstrip("\ufeff"))
+    elif isinstance(data, bytes):
         data = json.loads(data)
     items = [data] if isinstance(data, dict) else list(data or [])
     books: List[Book] = []
     for item in items:
         if not isinstance(item, dict):
             raise ValueError("CSL-JSON items must be objects")
-        authors = [_csl_author(a) for a in item.get("author") or []]
-        others = [(_csl_author(a), role) for key, role in _CSL_OTHER_ROLES for a in item.get(key) or []]
+        authors = [_csl_author(a) for a in _csl_people(item.get("author"))]
+        others = [(_csl_author(a), role) for key, role in _CSL_OTHER_ROLES for a in _csl_people(item.get(key))]
         subtitle = _csl_subtitle(item)
         csl_type = str(item.get("type") or "").strip()
         books.append(_book(

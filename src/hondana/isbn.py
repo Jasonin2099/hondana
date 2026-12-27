@@ -13,7 +13,9 @@ _NON = re.compile(r"[^0-9Xx]")
 
 
 def clean(raw: str | None) -> str:
-    return _NON.sub("", raw or "").upper()
+    """Digits and ``X`` only. Full-width digits and ``Ｘ`` count (NFKC), as
+    :func:`find_isbns` already accepts them in free text."""
+    return _NON.sub("", unicodedata.normalize("NFKC", raw or "")).upper()
 
 
 def _check13(core12: str) -> str:
@@ -47,6 +49,8 @@ def to_isbn13(raw: str | None, *, strict: bool = False) -> str:
     '9784003101018'
     >>> to_isbn13("9784003101019", strict=True)
     ''
+    >>> to_isbn13("９７８４００３１０１０１８")
+    '9784003101018'
     """
     s = clean(raw)
     if strict and not is_valid(s):
