@@ -15,6 +15,13 @@ def test_isbn_validate_ok_and_bad(capsys):
     assert capsys.readouterr().out.strip() == "invalid"
 
 
+def test_isbn_full_width_single_token(capsys):
+    assert main(["isbn", "--validate", "９７８４００３１０１０１８"]) == 0
+    assert capsys.readouterr().out.strip() == "ok"
+    assert main(["isbn", "９７８－４－００－３１０１０１－８"]) == 0
+    assert capsys.readouterr().out.strip() == "978-4-00-310101-8"
+
+
 def test_isbn_find_in_text(capsys):
     assert main(["isbn", "see ISBN 978-4-00-310101-8 and also 4003101014 here"]) == 0
     lines = capsys.readouterr().out.strip().splitlines()

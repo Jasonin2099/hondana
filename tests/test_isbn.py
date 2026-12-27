@@ -37,6 +37,23 @@ def test_x_check_digit():
     assert to_isbn13("080442957X") == "9780804429573"
 
 
+def test_full_width_digits_and_x():
+    # find_isbns() already NFKC-normalises free text; the single-ISBN helpers
+    # used to drop full-width digits in clean() and reject the same numbers.
+    from hondana import hyphenate, registration_group
+    from hondana.isbn import clean
+
+    assert clean("９７８４００３１０１０１８") == "9784003101018"
+    assert is_valid("９７８４００３１０１０１８")
+    assert is_valid("４－００－３１０１０１－４")
+    assert is_valid("０８０４４２９５７Ｘ")
+    assert to_isbn13("９７８－４－００－３１０１０１－８", strict=True) == "9784003101018"
+    assert to_isbn10("９７８４００３１０１０１８", strict=True) == "4003101014"
+    assert hyphenate("９７８４００３１０１０１８") == "978-4-00-310101-8"
+    assert registration_group("４００３１０１０１４") == ("978-4", "Japan")
+    assert not is_valid("９７８４００３１０１０１９")
+
+
 def test_find():
     t = "ISBN 978-4-00-310101-8 と 4003101014、それに 1234567890"
     assert find_isbns(t) == ["9784003101018"]
