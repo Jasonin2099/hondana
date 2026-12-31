@@ -33,6 +33,7 @@ _CSL_ROLES = (("author", "author"), ("editor", "editor"), ("translator", "transl
 FORMATS = ("bibtex", "ris", "csl")
 
 _YEAR = re.compile(r"(\d{4})")
+_RIS_BREAK = re.compile(r"[\r\n]+")
 
 # LaTeX specials, replaced in a single pass by _bibtex_escape().
 _BIBTEX_SPECIALS = (
@@ -159,6 +160,11 @@ def _langid(book: Book, language: str = "") -> str:
 
 def _credits(book: Book) -> tuple[str, str]:
     return (book.licence or "").strip(), (book.attribution or "").strip()
+
+
+def _ris_text(value: str) -> str:
+    """One RIS line: a value ends at the line break, so CR/LF become spaces."""
+    return _RIS_BREAK.sub(" ", value or "").strip()
 
 
 
@@ -307,27 +313,27 @@ def to_ris(book: Book) -> str:
     no tag for the series number either: ``T2`` keeps ``Book.series``, which
     already holds the number (``岩波新書 新赤版 ; 1994``).
     """
-    lines = ["TY  - BOOK" if is_book(book) else f"TY  - {book.kind.strip()}"]
+    lines = ["TY  - BOOK" if is_book(book) else f"TY  - {_ris_text(book.kind)}"]
     if book.title:
-        lines.append(f"TI  - {book.title}")
+        lines.append(f"TI  - {_ris_text(book.title)}")
     who = people(book)
     for role, tag in _RIS_ROLES:
         for n in who.get(role, []):
-            lines.append(f"{tag}  - {n}")
+            lines.append(f"{tag}  - {_ris_text(str(n))}")
     if is_book(book) or not book.journal:
         if book.series:
-            lines.append(f"T2  - {book.series}")
+            lines.append(f"T2  - {_ris_text(book.series)}")
     else:  # a journal record read back: T2 is the journal, T3 the series
-        lines.append(f"T2  - {book.journal}")
+        lines.append(f"T2  - {_ris_text(book.journal)}")
         if book.series:
-            lines.append(f"T3  - {book.series}")
+            lines.append(f"T3  - {_ris_text(book.series)}")
     for tag, value in (("VL", book.volume), ("ET", book.edition)):
         if value:
-            lines.append(f"{tag}  - {value}")
+            lines.append(f"{tag}  - {_ris_text(value)}")
     if book.publisher:
-        lines.append(f"PB  - {book.publisher}")
+        lines.append(f"PB  - {_ris_text(book.publisher)}")
     if book.publisher_place:
-        lines.append(f"CY  - {book.publisher_place}")
+        lines.append(f"CY  - {_ris_text(book.publisher_place)}")
     year = _year(book)
     if year:
         lines.append(f"PY  - {year}")
@@ -339,15 +345,15 @@ def to_ris(book: Book) -> str:
         lines.append(f"SN  - {isbn}")
     if book.language:
         tag = language_tag(book.language) or book.language
-        lines.append(f"LA  - {tag}")
+        lines.append(f"LA  - {_ris_text(tag)}")
     if book.description:  # one line: a RIS value ends at the line break
         lines.append("AB  - " + " ".join(book.description.split()))
     licence, attribution = _credits(book)
     if attribution:
-        for line in attribution.split("\n"):
-            lines.append(f"N1  - {line}")
+        for line in attribution.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+            lines.append(f"N1  - {_ris_text(line)}" if line.strip() else "N1  - ")
     if licence:
-        lines.append(f"N1  - {RIS_LICENCE_PREFIX}{licence}")
+        lines.append(f"N1  - {RIS_LICENCE_PREFIX}{_ris_text(licence)}")
     lines.append("ER  - ")
     return "\n".join(lines) + "\n"
 
