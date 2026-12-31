@@ -33,6 +33,22 @@ def _read_text(args_text: Sequence[str]) -> str:
     return sys.stdin.read()
 
 
+def _read_path(path: str) -> str:
+    """Read a UTF-8 text file, accepting a leading BOM."""
+    with open(path, encoding="utf-8-sig") as fh:
+        return fh.read()
+
+
+def _at_least_one(value: str) -> int:
+    try:
+        n = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid int value: {value!r}")
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return n
+
+
 def _cmd_fold(a: argparse.Namespace) -> int:
     opts = {
         "kana": False if a.kana == "off" else a.kana,
@@ -364,7 +380,11 @@ def _cmd_dedupe(a: argparse.Namespace) -> int:
     if source is None or source == "-":
         stream = sys.stdin
     else:
-        stream = open(source, encoding="utf-8-sig", newline="")
+        try:
+            stream = open(source, encoding="utf-8-sig", newline="")
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"cannot read {source}: {e}", file=sys.stderr)
+            return 1
         close = True
     try:
         reader = csv.DictReader(stream)
@@ -372,6 +392,9 @@ def _cmd_dedupe(a: argparse.Namespace) -> int:
             print("no CSV header", file=sys.stderr)
             return 1
         rows = list(reader)
+    except UnicodeDecodeError as e:
+        print(f"cannot read CSV: {e}", file=sys.stderr)
+        return 1
     finally:
         if close:
             stream.close()
@@ -392,8 +415,12 @@ def _cmd_dedupe(a: argparse.Namespace) -> int:
         if dest == "-":
             out = sys.stdout
         else:
-            Path(dest).parent.mkdir(parents=True, exist_ok=True)
-            out = open(dest, "w", encoding="utf-8", newline="")
+            try:
+                Path(dest).parent.mkdir(parents=True, exist_ok=True)
+                out = open(dest, "w", encoding="utf-8", newline="")
+            except OSError as e:
+                print(f"cannot write {dest}: {e}", file=sys.stderr)
+                return 1
             close_out = True
         try:
             fields = list(rows[0].keys()) if rows else ["title", "author", "isbn"]
@@ -447,8 +474,11 @@ def _cmd_dedupe(a: argparse.Namespace) -> int:
 
 def _cmd_convert(a: argparse.Namespace) -> int:
     if a.file and a.file != "-":
-        with open(a.file, encoding="utf-8-sig") as fh:
-            text = fh.read()
+        try:
+            text = _read_path(a.file)
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"cannot read {a.file}: {e}", file=sys.stderr)
+            return 1
     else:
         text = sys.stdin.read()
     try:
@@ -571,7 +601,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("query", nargs="*", help="free-text query; reads stdin when omitted")
     s.add_argument("--title", default="", help="search this title")
     s.add_argument("--author", default="", help="search this author / creator")
-    s.add_argument("--limit", type=int, default=10, metavar="N", help="maximum hits (default 10)")
+    s.add_argument("--limit", type=_at_least_one, default=10, metavar="N", help="maximum hits (default 10)")
     s.add_argument("--no-retry", dest="retry", action="store_false",
                    help="do not repeat an NDL request that got HTTP 429 (default: repeat it once after 3 s)")
     s.add_argument("--no-split-subtitle", dest="split_subtitle", action="store_false",
